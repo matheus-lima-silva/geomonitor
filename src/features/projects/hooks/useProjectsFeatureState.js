@@ -233,6 +233,7 @@ export function useProjectsFeatureState({ projects, onSaved, showToast, currentU
     try {
       let created = 0;
       let skipped = 0;
+      let duplicadas = 0;
       for (const group of lineGroups) {
         if (projects.some((p) => p.id === group.sigla.toUpperCase())) {
           skipped += 1;
@@ -240,6 +241,8 @@ export function useProjectsFeatureState({ projects, onSaved, showToast, currentU
         }
         const parsed = parseKmlTowersFromGroup(kmlPendingText, group.folderIndices);
         const parsedMeta = parsed?.meta || emptyKmlMeta;
+        // Numero repetido em lugares diferentes fica de fora (nao da para saber qual e qual).
+        duplicadas += validateTowerCoordinatesAsString(parsed.rows).rows.filter((r) => r.error.includes('duplicada')).length;
         const payload = normalizeProjectPayload({
           id: group.sigla.toUpperCase(),
           nome: group.descriptiveName || parsedMeta.linhaNome || parsedMeta.nome || group.sigla,
@@ -262,6 +265,7 @@ export function useProjectsFeatureState({ projects, onSaved, showToast, currentU
       await onSaved?.();
       const parts = [`${created} empreendimento(s) criado(s)`];
       if (skipped > 0) parts.push(`${skipped} já existente(s)`);
+      if (duplicadas > 0) parts.push(`${duplicadas} torre(s) com número repetido ficaram de fora`);
       showToast?.(parts.join(', ') + '.', 'success');
     } catch (e) {
       showToast?.(e.message || 'Erro na criação em lote.', 'error');

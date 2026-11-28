@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { compareTowerNumbers, mergeTowerCoordinates, parseKmlTowers, validateTowerCoordinatesAsString } from '../kmlUtils';
+import {
+  compareTowerNumbers, detectKmlLines, mergeTowerCoordinates, parseKmlTowers, parseKmlTowersFromGroup, validateTowerCoordinatesAsString,
+} from '../kmlUtils';
 
 describe('kmlUtils', () => {
   it('returns error for invalid kml', () => {
@@ -262,5 +264,37 @@ describe('kmlUtils', () => {
 
     const parsed = parseKmlTowers(kml);
     expect(parsed.rows.map((r) => r.numero)).toEqual(['0', '0', '0A']);
+  });
+
+  describe('detectKmlLines com varios circuitos', () => {
+    const linha = '-47.0,-20.0,0 -47.0,-20.05,0 -47.0,-20.1,0';
+    function circuito(sigla, deslocLon) {
+      const pts = [1, 2, 3].map((n) => `<Placemark><name>${sigla} 000${n}</name><Point><coordinates>${(-47 + deslocLon).toFixed(6)},${(-20 - n * 0.025).toFixed(6)},0</coordinates></Point></Placemark>`).join('');
+      return `<Folder><name>${sigla}</name><Placemark><name>Linha ${sigla}</name><LineString><coordinates>${linha}</coordinates></LineString></Placemark>${pts}</Folder>`;
+    }
+    const kml = (...folders) => `<?xml version="1.0"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>Doc</name><Folder><name>345</name>${folders.join('')}</Folder></Document></kml>`;
+
+    it('circuitos na mesma estrutura ficam numa linha so e leem um circuito', () => {
+      const text = kml(circuito('ABCDEF1', 0), circuito('ABCDEF2', 0.0001));
+      const result = detectKmlLines(text);
+      expect(result.isMultiLine).toBe(true);
+      expect(result.lines).toHaveLength(1);
+      expect(result.lines[0]).toMatchObject({ sigla: 'ABCDEF', circuitCount: 2, towerCount: 3 });
+      expect(result.lines[0].folderIndices).toHaveLength(1);
+      const parsed = parseKmlTowersFromGroup(text, result.lines[0].folderIndices);
+      expect(parsed.rows.map((r) => r.numero)).toEqual(['1', '2', '3']);
+    });
+
+    it('circuitos de mesma rota em torres distintas viram linhas separadas', () => {
+      const text = kml(circuito('ABCDEF1', 0), circuito('ABCDEF2', 0.01));
+      const result = detectKmlLines(text);
+      expect(result.isMultiLine).toBe(true);
+      expect(result.lines.map((l) => l.sigla)).toEqual(['ABCDEF', 'ABCDEF2']);
+      result.lines.forEach((l) => {
+        expect(l.folderIndices).toHaveLength(1);
+        expect(l.towerCount).toBe(3);
+        expect(l.circuitCount).toBe(1);
+      });
+    });
   });
 });
