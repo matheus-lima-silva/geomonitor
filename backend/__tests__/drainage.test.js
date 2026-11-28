@@ -1,4 +1,6 @@
-const { drainageProximityClass, summarizeDrainage, RAIO_DENSIDADE_M } = require('../utils/drainage');
+const {
+    drainageProximityClass, summarizeDrainage, bankErosionRisk, RAIO_DENSIDADE_M,
+} = require('../utils/drainage');
 
 describe('drainageProximityClass', () => {
     it('classes por distancia', () => {
@@ -25,6 +27,7 @@ describe('summarizeDrainage', () => {
             nome: 'Corrego do Pinto',
             densidadeKmKm2: 2,
             raioDensidadeM: RAIO_DENSIDADE_M,
+            solapamento: { classe: 'moderada', motivo: 'curso pequeno a menos de 150 m' },
         });
     });
 
@@ -36,5 +39,20 @@ describe('summarizeDrainage', () => {
         expect(out.proximidade).toBe('distante');
         expect(out.nome).toBeNull();
         expect(out.areaMontanteKm2).toBeNull();
+    });
+});
+
+describe('bankErosionRisk', () => {
+    it('combina distancia e porte do rio', () => {
+        expect(bankErosionRisk({ distanciaM: 30, strahler: 4 }).classe).toBe('muito_alta');
+        expect(bankErosionRisk({ distanciaM: 30, strahler: 1, areaMontanteKm2: 25 }).classe).toBe('muito_alta');
+        expect(bankErosionRisk({ distanciaM: 30, strahler: 1, areaMontanteKm2: 2 }).classe).toBe('alta');
+        expect(bankErosionRisk({ distanciaM: 80, strahler: 3 }).classe).toBe('alta');
+        expect(bankErosionRisk({ distanciaM: 80, strahler: 2 }).classe).toBe('moderada');
+        expect(bankErosionRisk({ distanciaM: 149, strahler: 5 }).classe).toBe('moderada');
+        expect(bankErosionRisk({ distanciaM: 150, strahler: 5 })).toEqual({ classe: 'baixa', motivo: "curso d'agua a 150 m ou mais" });
+        expect(bankErosionRisk({ distanciaM: 30, strahler: 4 }).motivo).toBe('rio de porte a menos de 50 m');
+        expect(bankErosionRisk({ distanciaM: null })).toBeNull();
+        expect(bankErosionRisk()).toBeNull();
     });
 });

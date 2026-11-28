@@ -747,6 +747,13 @@ function ErosionTechnicalFields({
             <strong className="text-slate-700">{`${envDrainage.nome || 'curso sem nome'} a ~${Number(envDrainage.distanciaM).toLocaleString('pt-BR')} m`}</strong>
             {Number.isFinite(Number(envDrainage.strahler)) ? ` · ordem ${envDrainage.strahler} (Strahler)` : ''}
             {' · ANA BHO 6'}
+            {envDrainage.solapamento?.classe ? (
+              <span data-testid="erosion-env-bank">
+                {' · risco de solapamento de margem: '}
+                <strong className="text-slate-700">{RUSLE_LABELS[envDrainage.solapamento.classe] || envDrainage.solapamento.classe}</strong>
+                {envDrainage.solapamento.motivo ? ` (${envDrainage.solapamento.motivo})` : ''}
+              </span>
+            ) : null}
           </div>
         ) : null}
         {envUses.length > 0 ? (

@@ -326,8 +326,17 @@ describe('ErosionTechnicalFields', () => {
       const drainage = container.querySelector('[data-testid="erosion-env-drainage"]').textContent;
       expect(drainage).toContain('Corrego do Pinto a ~1.240 m');
       expect(drainage).toContain('ordem 2 (Strahler)');
-      renderFields(root, { towerEnvironment: { ...env, drenagem: { distanciaM: 30, strahler: null, nome: null } } });
+      expect(container.querySelector('[data-testid="erosion-env-bank"]')).toBeNull();
+      renderFields(root, {
+        towerEnvironment: {
+          ...env,
+          drenagem: { distanciaM: 30, strahler: 4, nome: null, solapamento: { classe: 'muito_alta', motivo: 'rio de porte a menos de 50 m' } },
+        },
+      });
       expect(container.querySelector('[data-testid="erosion-env-drainage"]').textContent).toContain('curso sem nome a ~30 m');
+      const bank = container.querySelector('[data-testid="erosion-env-bank"]').textContent;
+      expect(bank).toContain('risco de solapamento de margem: muito alta');
+      expect(bank).toContain('rio de porte a menos de 50 m');
     });
 
     it('sem dados da torre nao mostra sugestoes', () => {
