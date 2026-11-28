@@ -1,0 +1,50 @@
+// Drenagem por torre a partir da BHO 6 da ANA (tabela ana_drenagem, Fase 3,
+// docs/plans/erosao-acessos-geodados.md). A consulta espacial fica em
+// towerEnvironmentRepository.listForDrainage; aqui so a montagem do payload.
+
+const RAIO_DENSIDADE_M = 500;
+
+const ANA_SOURCE = {
+    nome: 'Base Hidrografica Ottocodificada Multiescalas 6 (BHO 6), ANA/SNIRH',
+    produto: 'geoft_bho_trecho_drenagem.gpkg',
+    url: 'https://metadados.snirh.gov.br/geonetwork/srv/api/records/32e309da-a8c1-443f-90ac-0cd79ce6a33d',
+};
+
+/** Classe de proximidade da drenagem mais proxima (metros). */
+function drainageProximityClass(distanciaM) {
+    if (!Number.isFinite(distanciaM)) return null;
+    if (distanciaM < 50) return 'muito_proxima';
+    if (distanciaM < 150) return 'proxima';
+    if (distanciaM < 500) return 'media';
+    return 'distante';
+}
+
+const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
+
+/**
+ * Linha da consulta -> payload.drenagem.
+ * row: { distancia_m, strahler, area_montante_km2, nome, comprimento_raio_m }
+ */
+function summarizeDrainage(row, raioM = RAIO_DENSIDADE_M) {
+    const distancia = num(row?.distancia_m);
+    if (!Number.isFinite(distancia)) return null;
+    const comprimento = num(row.comprimento_raio_m) || 0;
+    const areaKm2 = (Math.PI * raioM * raioM) / 1e6;
+    const area = num(row.area_montante_km2);
+    return {
+        distanciaM: Math.round(distancia),
+        proximidade: drainageProximityClass(distancia),
+        strahler: num(row.strahler),
+        areaMontanteKm2: Number.isFinite(area) ? Math.round(area * 100) / 100 : null,
+        nome: row.nome ? String(row.nome) : null,
+        densidadeKmKm2: Math.round(((comprimento / 1000) / areaKm2) * 100) / 100,
+        raioDensidadeM: raioM,
+    };
+}
+
+module.exports = {
+    ANA_SOURCE,
+    RAIO_DENSIDADE_M,
+    drainageProximityClass,
+    summarizeDrainage,
+};

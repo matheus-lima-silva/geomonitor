@@ -311,6 +311,17 @@ describe('ErosionTechnicalFields', () => {
       expect(rusle).toContain('K da Embrapa');
     });
 
+    it('mostra a drenagem mais proxima da torre', () => {
+      renderFields(root, {
+        towerEnvironment: { ...env, drenagem: { distanciaM: 1240, strahler: 2, nome: 'Corrego do Pinto' } },
+      });
+      const drainage = container.querySelector('[data-testid="erosion-env-drainage"]').textContent;
+      expect(drainage).toContain('Corrego do Pinto a ~1.240 m');
+      expect(drainage).toContain('ordem 2 (Strahler)');
+      renderFields(root, { towerEnvironment: { ...env, drenagem: { distanciaM: 30, strahler: null, nome: null } } });
+      expect(container.querySelector('[data-testid="erosion-env-drainage"]').textContent).toContain('curso sem nome a ~30 m');
+    });
+
     it('sem dados da torre nao mostra sugestoes', () => {
       renderFields(root);
       expect(container.querySelector('[data-testid="erosion-env-uses"]')).toBeNull();

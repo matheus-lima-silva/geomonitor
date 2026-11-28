@@ -256,6 +256,7 @@ function ErosionTechnicalFields({
   const envSoilLabel = EROSION_TECHNICAL_OPTIONS.tipoSolo.find((o) => o.value === envSoilType)?.label || envSoilType;
   const envRusle = env?.rusle && typeof env.rusle === 'object' ? env.rusle : null;
   const RUSLE_LABELS = { baixa: 'baixa', moderada: 'moderada', alta: 'alta', muito_alta: 'muito alta' };
+  const envDrainage = env?.drenagem && Number.isFinite(Number(env.drenagem.distanciaM)) ? env.drenagem : null;
 
   function applySuggestedUses() {
     const nextPatch = { usosSolo: [...new Set([...usosSolo, ...envUses])] };
@@ -736,6 +737,14 @@ function ErosionTechnicalFields({
             {envRusle.kFonte === 'embrapa'
               ? ' · K da Embrapa (2024), C pelo uso do solo, rampa de 50 m.'
               : ' · K provisório por ordem de solo, C pelo uso do solo, rampa de 50 m.'}
+          </div>
+        ) : null}
+        {envDrainage ? (
+          <div className="text-xs text-slate-500" data-testid="erosion-env-drainage">
+            {`Drenagem mais próxima da torre ${envTower}: `}
+            <strong className="text-slate-700">{`${envDrainage.nome || 'curso sem nome'} a ~${Number(envDrainage.distanciaM).toLocaleString('pt-BR')} m`}</strong>
+            {Number.isFinite(Number(envDrainage.strahler)) ? ` · ordem ${envDrainage.strahler} (Strahler)` : ''}
+            {' · ANA BHO 6'}
           </div>
         ) : null}
         {envUses.length > 0 ? (
