@@ -18,7 +18,9 @@ process.env.POSTGRES_STATEMENT_TIMEOUT_MS = process.env.POSTGRES_STATEMENT_TIMEO
 require('dotenv').config({ path: path.resolve(__dirname, '..', '.env') });
 
 const { projectRepository, towerEnvironmentRepository } = require('../repositories');
-const { soilFormTypeFromIbge, provisionalK, computeRusle } = require('../utils/soilErosion');
+const {
+    soilFormTypeFromIbge, provisionalK, computeRusle, isUrbanSoilUnit, urbanRusle,
+} = require('../utils/soilErosion');
 
 const R_TIF = path.resolve(__dirname, '..', 'geodata', 'REDBBR_Rfactor.tif');
 
@@ -76,8 +78,13 @@ async function main() {
         stats.kEmbrapa = (stats.kEmbrapa || 0) + (usaEmbrapa ? 1 : 0);
         const r = sampleR(Number(row.longitude), Number(row.latitude));
         const lsFluxo = lsModo === 'fluxo' && row.ls_fluxo !== null ? Number(row.ls_fluxo) : null;
-        const rusleBase = computeRusle({ r, k, slopeDeg: row.declividade, cobertura: row.cobertura, kFonte: usaEmbrapa ? 'embrapa' : 'provisorio', lsFluxo });
-        if (rusleBase) stats.ls[rusleBase.lsFonte] = (stats.ls[rusleBase.lsFonte] || 0) + 1;
+        // Area urbana sem solo mapeado: baixa suscetibilidade por decisao de metodo.
+        const areaUrbana = !ibge && isUrbanSoilUnit({ legendaIbge: row.legenda, classeErodEmbrapa: row.classe_erod });
+        if (areaUrbana) stats.urbanas = (stats.urbanas || 0) + 1;
+        const rusleBase = areaUrbana
+            ? urbanRusle()
+            : computeRusle({ r, k, slopeDeg: row.declividade, cobertura: row.cobertura, kFonte: usaEmbrapa ? 'embrapa' : 'provisorio', lsFluxo });
+        if (rusleBase && rusleBase.lsFonte) stats.ls[rusleBase.lsFonte] = (stats.ls[rusleBase.lsFonte] || 0) + 1;
         const rusle = rusleBase ? { ...rusleBase, declividadeFonte: row.declividade_fonte || null } : null;
         if (row.declividade_fonte) stats.declividade[row.declividade_fonte] = (stats.declividade[row.declividade_fonte] || 0) + 1;
         if (!rusle) stats.semRusle += 1;
@@ -92,12 +99,13 @@ async function main() {
                 k,
                 kFonte: usaEmbrapa ? 'Embrapa Solos 2024' : (k ? 'provisorio por ordem de solo' : null),
                 classeErodibilidade: row.classe_erod || null,
+                areaUrbana,
                 fonte: ibge ? `IBGE Pedologia 1:250.000 (${ibge.versao})` : null,
             },
             rusle,
         });
     });
-    console.log(`${rows.length} torre(s); sem classe de solo: ${stats.semSolo}; sem RUSLE: ${stats.semRusle}; K da Embrapa: ${stats.kEmbrapa || 0}`);
+    console.log(`${rows.length} torre(s); sem classe de solo: ${stats.semSolo}; sem RUSLE: ${stats.semRusle}; K da Embrapa: ${stats.kEmbrapa || 0}; area urbana (baixa): ${stats.urbanas || 0}`);
     console.log('tipo de solo sugerido:', JSON.stringify(stats.tipos));
     console.log('classe RUSLE:', JSON.stringify(stats.classes));
     console.log('fonte da declividade:', JSON.stringify(stats.declividade));

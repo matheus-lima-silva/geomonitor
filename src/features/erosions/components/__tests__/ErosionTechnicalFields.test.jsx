@@ -311,6 +311,14 @@ describe('ErosionTechnicalFields', () => {
       expect(rusle).toContain('K da Embrapa');
     });
 
+    it('torre em area urbana aparece como baixa suscetibilidade', () => {
+      renderFields(root, { towerEnvironment: { ...env, rusle: { classe: 'baixa', perdaSoloIndice: 0, urbano: true, fatores: null } } });
+      const rusle = container.querySelector('[data-testid="erosion-env-rusle"]').textContent;
+      expect(rusle).toContain('baixa');
+      expect(rusle).toContain('área urbana');
+      expect(rusle).not.toContain('K da Embrapa');
+    });
+
     it('mostra a drenagem mais proxima da torre', () => {
       renderFields(root, {
         towerEnvironment: { ...env, drenagem: { distanciaM: 1240, strahler: 2, nome: 'Corrego do Pinto' } },
