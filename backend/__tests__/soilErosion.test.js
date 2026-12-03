@@ -1,5 +1,5 @@
 const {
-    soilFormTypeFromIbge, provisionalK, coverC, lsFactor, computeRusle,
+    soilFormTypeFromIbge, provisionalK, coverC, lsFactor, computeRusle, isUrbanSoilUnit, urbanRusle,
 } = require('../utils/soilErosion');
 
 describe('soilFormTypeFromIbge', () => {
@@ -47,6 +47,15 @@ describe('fatores da RUSLE', () => {
         expect(out.fatores).toMatchObject({ R: 7200, K: 0.035, C: 0.05, P: 1 });
         expect(computeRusle({ r: 7200, k: 0.015, slopeDeg: 2, cobertura: { 3: 1 } }).classe).toBe('baixa');
         expect(computeRusle({ r: null, k: 0.035, slopeDeg: 10, cobertura: { 15: 1 } })).toBeNull();
+    });
+
+    it('reconhece area urbana pelo IBGE ou pela Embrapa e da classe baixa', () => {
+        expect(isUrbanSoilUnit({ legendaIbge: 'Área Urbana' })).toBe(true);
+        expect(isUrbanSoilUnit({ classeErodEmbrapa: 'Área urbana' })).toBe(true);
+        expect(isUrbanSoilUnit({ legendaIbge: "Corpo d'água continental", classeErodEmbrapa: "Corpo d'água" })).toBe(false);
+        expect(isUrbanSoilUnit({ legendaIbge: 'LATOSSOLO VERMELHO Distrofico' })).toBe(false);
+        expect(isUrbanSoilUnit()).toBe(false);
+        expect(urbanRusle()).toMatchObject({ classe: 'baixa', perdaSoloIndice: 0, urbano: true, fatores: null });
     });
 
     it('usa o LS por fluxo quando informado e registra a fonte', () => {

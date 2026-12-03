@@ -311,6 +311,34 @@ describe('ErosionTechnicalFields', () => {
       expect(rusle).toContain('K da Embrapa');
     });
 
+    it('torre em area urbana aparece como baixa suscetibilidade', () => {
+      renderFields(root, { towerEnvironment: { ...env, rusle: { classe: 'baixa', perdaSoloIndice: 0, urbano: true, fatores: null } } });
+      const rusle = container.querySelector('[data-testid="erosion-env-rusle"]').textContent;
+      expect(rusle).toContain('baixa');
+      expect(rusle).toContain('área urbana');
+      expect(rusle).not.toContain('K da Embrapa');
+    });
+
+    it('mostra a drenagem mais proxima da torre', () => {
+      renderFields(root, {
+        towerEnvironment: { ...env, drenagem: { distanciaM: 1240, strahler: 2, nome: 'Corrego do Pinto' } },
+      });
+      const drainage = container.querySelector('[data-testid="erosion-env-drainage"]').textContent;
+      expect(drainage).toContain('Corrego do Pinto a ~1.240 m');
+      expect(drainage).toContain('ordem 2 (Strahler)');
+      expect(container.querySelector('[data-testid="erosion-env-bank"]')).toBeNull();
+      renderFields(root, {
+        towerEnvironment: {
+          ...env,
+          drenagem: { distanciaM: 30, strahler: 4, nome: null, solapamento: { classe: 'muito_alta', motivo: 'rio de porte a menos de 50 m' } },
+        },
+      });
+      expect(container.querySelector('[data-testid="erosion-env-drainage"]').textContent).toContain('curso sem nome a ~30 m');
+      const bank = container.querySelector('[data-testid="erosion-env-bank"]').textContent;
+      expect(bank).toContain('risco de solapamento de margem: muito alta');
+      expect(bank).toContain('rio de porte a menos de 50 m');
+    });
+
     it('sem dados da torre nao mostra sugestoes', () => {
       renderFields(root);
       expect(container.querySelector('[data-testid="erosion-env-uses"]')).toBeNull();

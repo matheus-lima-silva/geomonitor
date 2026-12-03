@@ -182,7 +182,10 @@ async function listForRusleValidation() {
                    (te.payload->'rusle'->'fatores'->>'R')::float8 AS r,
                    (te.payload->>'declividadeMediaGraus')::float8 AS declividade_copernicus,
                    (te.payload->'anadem'->>'declividadeMediaGraus')::float8 AS declividade_anadem,
-                   (te.payload->'lsFluxo'->>'ls')::float8 AS ls_fluxo
+                   (te.payload->'lsFluxo'->>'ls')::float8 AS ls_fluxo,
+                   (te.payload->'drenagem'->>'distanciaM')::float8 AS drenagem_distancia,
+                   (te.payload->'drenagem'->>'densidadeKmKm2')::float8 AS drenagem_densidade,
+                   (te.payload->'drenagem'->>'strahler')::float8 AS drenagem_strahler
             FROM torres t
             JOIN tower_environment te ON te.project_id = t.project_id AND te.tower_number = t.tower_number
             LEFT JOIN vistoriadas v ON v.project_id = t.project_id AND v.tower_number = t.tower_number
@@ -203,7 +206,63 @@ async function listForRusleValidation() {
         declividadeCopernicus: num(row.declividade_copernicus),
         declividadeAnadem: num(row.declividade_anadem),
         lsFluxo: num(row.ls_fluxo),
+        drenagemDistanciaM: num(row.drenagem_distancia),
+        drenagemDensidade: num(row.drenagem_densidade),
+        drenagemStrahler: num(row.drenagem_strahler),
     }));
+}
+
+/**
+ * Drenagem por torre (ana_drenagem, BHO 6): trecho mais proximo (distancia,
+ * Strahler, area a montante, nome) e comprimento de drenagem num raio.
+ */
+async function listForDrainage(projectIds, raioM = 500) {
+    const result = await postgresStore.query(
+        `
+            SELECT te.project_id, te.tower_number,
+                   n.distancia_m, n.strahler, n.area_montante_km2, n.nome,
+                   COALESCE(c.comprimento_raio_m, 0) AS comprimento_raio_m
+            FROM tower_environment te
+            CROSS JOIN LATERAL (SELECT ST_SetSRID(ST_MakePoint(te.longitude, te.latitude), 4326)::geography AS p) pt
+            LEFT JOIN LATERAL (
+                SELECT ST_Distance(d.geom, pt.p) AS distancia_m, d.strahler, d.area_montante_km2, d.nome
+                FROM ana_drenagem d
+                ORDER BY d.geom <-> pt.p
+                LIMIT 1
+            ) n ON true
+            LEFT JOIN LATERAL (
+                SELECT SUM(ST_Length(ST_Intersection(d.geom, ST_Buffer(pt.p, $2)))) AS comprimento_raio_m
+                FROM ana_drenagem d
+                WHERE ST_DWithin(d.geom, pt.p, $2)
+            ) c ON true
+            WHERE te.project_id = ANY($1::text[])
+        `,
+        [projectIds, raioM],
+    );
+    return result.rows;
+}
+
+/** Grava a drenagem no bloco payload.drenagem (lote). rows: [{ projectId, towerNumber, drenagem }] */
+async function mergeDrainage(rows, source) {
+    let updated = 0;
+    for (let start = 0; start < rows.length; start += 1000) {
+        const chunk = rows.slice(start, start + 1000);
+        const result = await postgresStore.query(
+            `
+                UPDATE tower_environment te SET
+                    payload = te.payload || jsonb_build_object('drenagem', r.drenagem),
+                    sources = te.sources || jsonb_build_object('drenagem', $2::jsonb)
+                FROM jsonb_to_recordset($1::jsonb) AS r(project_id text, tower_number text, drenagem jsonb)
+                WHERE te.project_id = r.project_id AND te.tower_number = r.tower_number
+            `,
+            [
+                JSON.stringify(chunk.map((row) => ({ project_id: row.projectId, tower_number: String(row.towerNumber), drenagem: row.drenagem }))),
+                JSON.stringify(source),
+            ],
+        );
+        updated += result.rowCount;
+    }
+    return updated;
 }
 
 /** Torres para o LS por fluxo acumulado (sem lsFluxo ainda, salvo refresh). */
@@ -268,7 +327,9 @@ async function mergeSoilErosion(rows, sources) {
 }
 
 module.exports = {
+    listForDrainage,
     listForFlowLs,
+    mergeDrainage,
     listForRusleValidation,
     mergeLsFluxo,
     listForSoilErosion,

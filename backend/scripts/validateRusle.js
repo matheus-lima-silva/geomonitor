@@ -22,6 +22,9 @@ const MEDIDAS = [
     ['indiceFluxo', 'Indice com LS por fluxo'],
     ['lsRampa', 'LS rampa 50 m'],
     ['lsFluxo', 'LS por fluxo acumulado'],
+    ['drenagemProximidade', 'Proximidade da drenagem'],
+    ['drenagemDensidade', 'Densidade de drenagem'],
+    ['drenagemStrahler', 'Strahler da drenagem'],
     ['declividadeCopernicus', 'Declividade Copernicus'],
     ['declividadeAnadem', 'Declividade ANADEM'],
     ['c', 'C (cobertura)'],
@@ -43,6 +46,8 @@ async function main() {
                 lsRampa,
                 indiceRampa: base !== null && Number.isFinite(lsRampa) ? base * lsRampa : null,
                 indiceFluxo: base !== null && Number.isFinite(r.lsFluxo) ? base * r.lsFluxo : null,
+                // mais perto = maior risco: AUC compara valores maiores
+                drenagemProximidade: Number.isFinite(r.drenagemDistanciaM) ? -r.drenagemDistanciaM : null,
             };
         });
     const comErosao = rows.filter((r) => r.erosao).length;

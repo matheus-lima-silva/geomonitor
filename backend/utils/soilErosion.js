@@ -99,6 +99,28 @@ function lsFactor(slopeDeg, lengthM = RAMPA_M) {
     return ((lengthM / 22.13) ** m) * (65.41 * s * s + 4.56 * s + 0.065);
 }
 
+/**
+ * Unidade de solo marcada como area urbana pelo IBGE (legenda "Area Urbana") ou
+ * pela Embrapa (classe de erodibilidade "Area urbana"): sem levantamento de solo.
+ */
+function isUrbanSoilUnit({ legendaIbge, classeErodEmbrapa } = {}) {
+    const urbano = (v) => /urban/i.test(String(v || ''));
+    return urbano(legendaIbge) || urbano(classeErodEmbrapa);
+}
+
+/** RUSLE de torre em area urbana: sem solo mapeado, considerada de baixa suscetibilidade. */
+function urbanRusle() {
+    return {
+        perdaSoloIndice: 0,
+        classe: 'baixa',
+        urbano: true,
+        fatores: null,
+        kFonte: null,
+        lsFonte: null,
+        observacao: 'Area urbana (IBGE/Embrapa sem levantamento de solo): considerada de baixa suscetibilidade.',
+    };
+}
+
 const CLASSES_PERDA = [
     [5, 'baixa'],
     [15, 'moderada'],
@@ -129,6 +151,8 @@ function computeRusle({ r, k, slopeDeg, cobertura, kFonte = 'provisorio', lsFlux
 }
 
 module.exports = {
+    isUrbanSoilUnit,
+    urbanRusle,
     soilFormTypeFromIbge,
     provisionalK,
     coverC,
