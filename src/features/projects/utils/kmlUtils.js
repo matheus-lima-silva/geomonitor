@@ -538,6 +538,40 @@ function _areLineStringsSimilar(folderA, folderB, toleranceKm = 0.1) {
   return directMatch || reversedMatch;
 }
 
+// Torres numeradas (sem porticos) de um folder de circuito: numero -> { lat, lon }.
+function _numberedTowers(folder) {
+  const map = new Map();
+  for (const pm of Array.from(folder.getElementsByTagName('Placemark'))) {
+    const pointNode = pm.getElementsByTagName('Point')?.[0];
+    if (!pointNode) continue;
+    const name = pm.getElementsByTagName('name')?.[0]?.textContent || '';
+    const numero = extractTowerNumberFromText(name, '');
+    if (!numero || numero === '0') continue;
+    const tuple = parseCoordinateTuple((pointNode.getElementsByTagName('coordinates')?.[0]?.textContent || '').trim().split(/\s+/)[0]);
+    if (tuple && !map.has(numero)) map.set(numero, tuple);
+  }
+  return map;
+}
+
+/**
+ * Dois circuitos dividem as mesmas torres (circuito duplo na mesma estrutura) quando
+ * mais de 80% dos numeros em comum estao a menos de 50 m. Circuitos de mesma rota
+ * em torres distintas (ex.: LBAPCA1 e LBAPCA2) NAO podem ir para o mesmo
+ * empreendimento: os numeros se repetem e a importacao descartaria as duas copias.
+ */
+function _shareTowers(folderA, folderB) {
+  const a = _numberedTowers(folderA);
+  const b = _numberedTowers(folderB);
+  const minSize = Math.min(a.size, b.size);
+  if (minSize === 0) return true; // so porticos: nao ha o que separar
+  let near = 0;
+  a.forEach((pa, numero) => {
+    const pb = b.get(numero);
+    if (pb && haversineDistanceKm(pa, pb) <= 0.05) near += 1;
+  });
+  return near / minSize > 0.8;
+}
+
 export function detectKmlLines(kmlText) {
   const empty = { isMultiLine: false, lines: [] };
   const parser = new DOMParser();
@@ -593,8 +627,22 @@ export function detectKmlLines(kmlText) {
       }
     }
 
-    // Find the largest cluster (gets the base sigla)
-    clusters.sort((a, b) => b.length - a.length);
+    // Mesma rota mas torres distintas: cada circuito vira um grupo proprio.
+    const physical = [];
+    for (const cluster of clusters) {
+      const subgroups = [];
+      for (const entry of cluster) {
+        const target = subgroups.find((sg) => _shareTowers(entry.folder, sg[0].folder));
+        if (target) target.push(entry);
+        else subgroups.push([entry]);
+      }
+      physical.push(...subgroups);
+    }
+    clusters.length = 0;
+    clusters.push(...physical);
+
+    // Find the largest cluster (gets the base sigla); empate: menor numero de circuito
+    clusters.sort((a, b) => (b.length - a.length) || a[0].fullSigla.localeCompare(b[0].fullSigla));
 
     for (let ci = 0; ci < clusters.length; ci++) {
       const cluster = clusters[ci];
@@ -611,18 +659,24 @@ export function detectKmlLines(kmlText) {
       }
 
       const firstEntry = cluster[0];
+      // Circuitos do grupo dividem as torres: le so o primeiro (os outros repetiriam os numeros).
       groups.set(clusterSigla, {
         sigla: clusterSigla,
-        descriptiveName: _stripDescriptiveCircuitSuffix(_getDescriptiveName(firstEntry.folder)),
+        descriptiveName: isMainCluster
+          ? _stripDescriptiveCircuitSuffix(_getDescriptiveName(firstEntry.folder))
+          : _getDescriptiveName(firstEntry.folder),
         tensaoKv: firstEntry.parentName,
-        folders: cluster.map((e) => e.folder),
-        folderIndices: cluster.map((e) => e.index),
+        folders: [firstEntry.folder],
+        folderIndices: [firstEntry.index],
         circuitCount: cluster.length,
       });
     }
   }
 
-  if (groups.size < 2) return empty;
+  // Uma linha so com varios circuitos tambem passa pelo seletor, para ler um circuito
+  // por vez (o parser simples juntaria todos e perderia os numeros repetidos).
+  const hasMultiCircuit = [...groups.values()].some((g) => g.circuitCount > 1);
+  if (groups.size < 2 && !hasMultiCircuit) return empty;
 
   const lines = [];
   for (const group of groups.values()) {
