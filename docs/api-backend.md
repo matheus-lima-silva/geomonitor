@@ -891,6 +891,19 @@ Configuracao (env vars opcionais):
 
 ---
 
+## MCP do GeoMonitor (`/api/mcp`)
+
+Servidor [Model Context Protocol](https://modelcontextprotocol.io) para operar o GeoMonitor pelo Claude Code (Fase 1: so leitura). Usa o transporte Streamable HTTP sem sessao, com respostas JSON e um servidor por requisicao (`backend/mcp/server.js`). **Excecao ao HATEOAS**: a rota fala JSON-RPC do protocolo MCP, entao nao usa o envelope `{ status, data, _links }`. So os erros de autenticacao usam o formato padrao `{ status: 'error', code, message }`. Ferramentas, exemplos e configuracao: [mcp-geomonitor.md](mcp-geomonitor.md).
+
+| Metodo | Rota | Permissao | Descricao |
+|---|---|---|---|
+| POST | `/api/mcp` | `requireMcpToken` (`Authorization: Bearer <MCP_API_TOKEN>`) | JSON-RPC do MCP (`initialize`, `tools/list`, `tools/call`). Sem `MCP_API_TOKEN` configurado responde 503 `MCP_DISABLED`; com token ausente ou errado, 401 `UNAUTHORIZED`. O JWT do app nao vale aqui |
+| GET, DELETE | `/api/mcp` | idem | 405: sem sessao, nao ha stream nem encerramento |
+
+Limite proprio de 60 chamadas por minuto, alem do limitador geral. Toda chamada de ferramenta e gravada em `mcp_audit` (migracao `0037`): ferramenta, argumentos, ok/erro e duracao.
+
+---
+
 ## Workers e integracao interna
 
 Alguns endpoints aceitam um header alternativo `x-worker-token` (valor em `WORKER_API_TOKEN`) no lugar do JWT de usuario, para permitir que o worker consuma a API sem uma sessao humana. Usado em:

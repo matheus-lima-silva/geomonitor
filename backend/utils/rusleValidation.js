@@ -47,7 +47,63 @@ function erosionRateByClass(rows, classes = ['baixa', 'moderada', 'alta', 'muito
     });
 }
 
+const MEDIDAS_VALIDACAO = [
+    ['indice', 'Indice RUSLE'],
+    ['ls', 'LS gravado na RUSLE'],
+    ['indiceRampa', 'Indice com LS rampa 50 m'],
+    ['indiceFluxo', 'Indice com LS por fluxo'],
+    ['lsRampa', 'LS rampa 50 m'],
+    ['lsFluxo', 'LS por fluxo acumulado'],
+    ['drenagemProximidade', 'Proximidade da drenagem'],
+    ['drenagemDensidade', 'Densidade de drenagem'],
+    ['drenagemStrahler', 'Strahler da drenagem'],
+    ['declividadeCopernicus', 'Declividade Copernicus'],
+    ['declividadeAnadem', 'Declividade ANADEM'],
+    ['c', 'C (cobertura)'],
+    ['k', 'K (solo)'],
+    ['r', 'R (chuva)'],
+];
+
+/**
+ * Resumo da validacao a partir das linhas de listForRusleValidation: AUC geral e
+ * dentro do empreendimento de cada medida e taxa de erosao por classe. Os dois LS
+ * (rampa e fluxo) sao recalculados aqui para comparar no mesmo conjunto de torres.
+ */
+function summarizeRusleValidation(rawRows) {
+    // require tardio: soilErosion nao depende deste modulo, mas evita ciclo futuro
+    const { lsFactor } = require('./soilErosion');
+    const rows = (rawRows || [])
+        .filter((r) => Number.isFinite(r.indice))
+        .map((r) => {
+            const lsRampa = lsFactor(r.declividadeCopernicus);
+            const base = [r.r, r.k, r.c].every(Number.isFinite) ? r.r * r.k * r.c : null;
+            return {
+                ...r,
+                lsRampa,
+                indiceRampa: base !== null && Number.isFinite(lsRampa) ? base * lsRampa : null,
+                indiceFluxo: base !== null && Number.isFinite(r.lsFluxo) ? base * r.lsFluxo : null,
+                // mais perto = maior risco: AUC compara valores maiores
+                drenagemProximidade: Number.isFinite(r.drenagemDistanciaM) ? -r.drenagemDistanciaM : null,
+            };
+        });
+    const round = (v) => (v === null ? null : Math.round(v * 1000) / 1000);
+    const medidas = MEDIDAS_VALIDACAO.map(([campo, nome]) => {
+        const base = rows.map((r) => ({ grupo: r.projectId, erosao: r.erosao, valor: r[campo] }));
+        const geral = computeAuc(base);
+        const dentro = computeAucWithinGroups(base);
+        return { campo, nome, aucGeral: round(geral.auc), aucDentroDoEmpreendimento: round(dentro.auc), pares: dentro.pares };
+    });
+    return {
+        torres: rows.length,
+        comErosao: rows.filter((r) => r.erosao).length,
+        medidas,
+        taxaPorClasse: erosionRateByClass(rows),
+    };
+}
+
 module.exports = {
+    MEDIDAS_VALIDACAO,
+    summarizeRusleValidation,
     computeAuc,
     computeAucWithinGroups,
     erosionRateByClass,

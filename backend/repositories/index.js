@@ -30,6 +30,8 @@ const systemAlertsRepository = require('./systemAlertsRepository');
 const osmRoadRepository = require('./osmRoadRepository');
 const towerAccessRepository = require('./towerAccessRepository');
 const towerEnvironmentRepository = require('./towerEnvironmentRepository');
+const mcpAuditRepository = require('./mcpAuditRepository');
+const mcpReadRepository = require('./mcpReadRepository');
 
 module.exports = {
     adminSqlAuditRepository,
@@ -64,4 +66,6 @@ module.exports = {
     osmRoadRepository,
     towerAccessRepository,
     towerEnvironmentRepository,
+    mcpAuditRepository,
+    mcpReadRepository,
 };

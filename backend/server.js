@@ -92,6 +92,15 @@ const adminSqlLimiter = rateLimit({
 app.use('/api', apiLimiter);
 app.use('/api/auth', authLimiter);
 app.use('/api/admin/sql/execute', adminSqlLimiter);
+// MCP do GeoMonitor: limite proprio, alem do geral da API.
+const mcpLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { status: 'error', code: 'RATE_LIMITED', message: 'Limite de chamadas do MCP excedido. Aguarde um minuto.' },
+});
+app.use('/api/mcp', mcpLimiter);
 
 app.get('/health', (req, res) => {
   res.status(200).json({ status: 'ok', service: 'geomonitor-api' });
@@ -128,6 +137,7 @@ const profissoesRouter = require('./routes/profissoes');
 const adminMetricsRouter = require('./routes/adminMetrics');
 const adminSqlExecutorRouter = require('./routes/adminSqlExecutor');
 const adminAlertsRouter = require('./routes/adminAlerts');
+const mcpRouter = require('./routes/mcp');
 
 app.use('/api/auth', authRouter);
 app.use('/api/monthly-reports', monthlyReportsRouter);
@@ -160,6 +170,7 @@ app.use('/api/weather', weatherRouter);
 app.use('/api/admin/metrics', adminMetricsRouter);
 app.use('/api/admin/sql', adminSqlExecutorRouter);
 app.use('/api/admin/alerts', adminAlertsRouter);
+app.use('/api/mcp', mcpRouter);
 
 // Global Error Handler para não expor erros ao cliente em prod
 const { logError } = require('./utils/asyncHandler');
