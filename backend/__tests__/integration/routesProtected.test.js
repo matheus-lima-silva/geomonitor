@@ -308,3 +308,24 @@ describe('POST /api/users (schema Zod)', () => {
         expect(res.body.code).toBe('VALIDATION_ERROR');
     });
 });
+
+describe('POST /api/mcp (MCP do GeoMonitor)', () => {
+    const previous = process.env.MCP_API_TOKEN;
+    afterAll(() => { process.env.MCP_API_TOKEN = previous; });
+
+    it('nao aceita o JWT do app: exige o token proprio do MCP', async () => {
+        process.env.MCP_API_TOKEN = 'token-mcp-teste';
+        const res = await request(app)
+            .post('/api/mcp')
+            .set('Authorization', 'Bearer t')
+            .send({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} });
+        expect(res.status).toBe(401);
+        expect(res.body.code).toBe('UNAUTHORIZED');
+    });
+
+    it('fica desligado sem MCP_API_TOKEN', async () => {
+        delete process.env.MCP_API_TOKEN;
+        const res = await request(app).post('/api/mcp').send({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} });
+        expect(res.status).toBe(503);
+    });
+});

@@ -42,3 +42,26 @@ describe('erosionRateByClass', () => {
         ]);
     });
 });
+
+describe('summarizeRusleValidation', () => {
+    it('recalcula os LS, mede todas as medidas e a taxa por classe', () => {
+        const { summarizeRusleValidation, MEDIDAS_VALIDACAO } = require('../utils/rusleValidation');
+        const rows = [
+            { projectId: 'A', erosao: 1, classe: 'alta', indice: 30, ls: 3, r: 7000, k: 0.02, c: 0.1, declividadeCopernicus: 10, lsFluxo: 4, drenagemDistanciaM: 20 },
+            { projectId: 'A', erosao: 0, classe: 'baixa', indice: 2, ls: 0.5, r: 7000, k: 0.02, c: 0.01, declividadeCopernicus: 2, lsFluxo: 0.4, drenagemDistanciaM: 400 },
+            { projectId: 'A', erosao: 0, classe: null, indice: null },
+        ];
+        const out = summarizeRusleValidation(rows);
+        expect(out.torres).toBe(2);
+        expect(out.comErosao).toBe(1);
+        expect(out.medidas).toHaveLength(MEDIDAS_VALIDACAO.length);
+        const porCampo = Object.fromEntries(out.medidas.map((m) => [m.campo, m]));
+        expect(porCampo.indice).toMatchObject({ aucGeral: 1, aucDentroDoEmpreendimento: 1, pares: 1 });
+        expect(porCampo.indiceRampa.aucGeral).toBe(1);
+        expect(porCampo.indiceFluxo.aucGeral).toBe(1);
+        // mais perto da drenagem = maior valor
+        expect(porCampo.drenagemProximidade.aucGeral).toBe(1);
+        expect(porCampo.declividadeAnadem.aucGeral).toBeNull();
+        expect(out.taxaPorClasse.find((t) => t.classe === 'alta')).toMatchObject({ comErosao: 1, total: 1 });
+    });
+});

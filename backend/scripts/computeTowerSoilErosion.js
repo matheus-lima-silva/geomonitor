@@ -11,7 +11,6 @@
 //   --ls=fluxo usa o LS por fluxo acumulado (payload.lsFluxo, scripts/computeTowerFlowLs.js)
 //   onde existir; sem a flag, rampa fixa de 50 m.
 
-const fs = require('fs');
 const path = require('path');
 // Script em lote: consultas espaciais mais longas que o limite padrao da API.
 process.env.POSTGRES_STATEMENT_TIMEOUT_MS = process.env.POSTGRES_STATEMENT_TIMEOUT_MS_SCRIPTS || '120000';
@@ -22,29 +21,11 @@ const {
     soilFormTypeFromIbge, provisionalK, computeRusle, isUrbanSoilUnit, urbanRusle,
 } = require('../utils/soilErosion');
 
-const R_TIF = path.resolve(__dirname, '..', 'geodata', 'REDBBR_Rfactor.tif');
+const { loadRFactorSampler } = require('../utils/rainfallErosivity');
 
 function argValue(name) {
     const arg = process.argv.find((a) => a.startsWith(`--${name}=`));
     return arg ? arg.split('=').slice(1).join('=') : '';
-}
-
-async function loadRFactorSampler(file = R_TIF) {
-    const { fromArrayBuffer } = await import('geotiff');
-    const bytes = fs.readFileSync(file);
-    const image = await (await fromArrayBuffer(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength))).getImage();
-    const [x0, , , y1] = image.getBoundingBox();
-    const [rx, ry] = image.getResolution();
-    const [values] = await image.readRasters();
-    const width = image.getWidth();
-    const height = image.getHeight();
-    return (lon, lat) => {
-        const px = Math.floor((lon - x0) / rx);
-        const py = Math.floor((lat - y1) / ry);
-        if (px < 0 || py < 0 || px >= width || py >= height) return null;
-        const v = values[py * width + px];
-        return Number.isFinite(v) && v > 0 && v < 1e6 ? v : null;
-    };
 }
 
 async function main() {
