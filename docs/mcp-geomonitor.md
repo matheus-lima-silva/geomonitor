@@ -16,6 +16,26 @@ Fase 1 (atual): **so leitura**. Jobs (recalculos) e consulta SQL somente leitura
 
    A URL so responde dentro da tailnet. O app do Claude no navegador ou no celular nao alcanca a tailnet.
 
+   Se o comando `claude` nao estiver disponivel, a mesma configuracao vai direto em `~/.claude.json`, na chave `mcpServers.geomonitor`: `{ "type": "http", "url": ".../api/mcp", "headers": { "Authorization": "Bearer <token>" } }`.
+
+### Chat do app Claude de desktop
+
+O chat do app de desktop (Windows/Mac) so aceita servidores MCP locais, que conversam por stdin/stdout. A ponte `backend/mcp/stdioBridge.js` roda no PC, que esta na tailnet, e repassa cada mensagem para `/api/mcp` com o token. Ela usa so o SDK oficial, ja instalado em `backend/node_modules`; nao ha pacote de terceiros.
+
+Configuracao em `claude_desktop_config.json`. Na versao da Microsoft Store o arquivo fica em `%LOCALAPPDATA%\Claude-Data\claude_<id>\claude_desktop_config.json`:
+
+```json
+"mcpServers": {
+  "geomonitor": {
+    "command": "C:\\Program Files\\nodejs\\node.exe",
+    "args": ["C:\\caminho\\do\\repo\\backend\\mcp\\stdioBridge.js"],
+    "env": { "GEOMONITOR_MCP_TOKEN": "<token>" }
+  }
+}
+```
+
+Depois de configurar, reinicie o app. Se a tailnet cair, a ferramenta responde com o erro "GeoMonitor inacessivel" em vez de travar. O claude.ai no navegador e o app do celular continuam sem acesso, porque os conectores deles sao chamados a partir dos servidores da Anthropic (ver Fase 3 do plano).
+
 Seguranca:
 
 - **Token unico de administrador.** Fica so no `.env` da VM e na configuracao local do Claude Code. Para revogar, troque o valor e recrie a API.
@@ -54,4 +74,5 @@ Todas devolvem JSON em texto. Um erro (ex.: torre inexistente) volta como result
 - **Rota** em `backend/routes/mcp.js`.
 - **SQL** em `backend/repositories/mcpReadRepository.js`.
 - **Guard** em `backend/utils/mcpAuth.js`.
-- **Testes**: `__tests__/mcpTools.test.js` (handlers) e `__tests__/integration/mcpRoute.test.js` (token e protocolo).
+- **Ponte do app de desktop** em `backend/mcp/stdioBridge.js`.
+- **Testes**: `__tests__/mcpTools.test.js` (handlers), `__tests__/integration/mcpRoute.test.js` (token e protocolo) e `__tests__/mcpStdioBridge.test.js` (ponte).
