@@ -38,6 +38,12 @@ describe('computeGeoDistance', () => {
         expect(mockQuery).not.toHaveBeenCalled();
     });
 
+    it('trata 0,0 como foto sem GPS (sem tocar o banco)', async () => {
+        expect(await computeGeoDistance({ projectId: 'P', lat: 0, lon: 0 })).toBeNull();
+        expect(await computeGeoDistance({ projectId: 'P', lat: '0', lon: '0' })).toBeNull();
+        expect(mockQuery).not.toHaveBeenCalled();
+    });
+
     it('retorna null quando o projeto nao tem geometria (0 rows)', async () => {
         mockQuery.mockResolvedValueOnce({ rows: [] });
         expect(await computeGeoDistance({ projectId: 'P', lat: -22, lon: -43 })).toBeNull();
