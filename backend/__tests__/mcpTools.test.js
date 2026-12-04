@@ -93,6 +93,11 @@ describe('ferramentas do MCP', () => {
         d.mcpReadRepository.listCriticalTowers.mockResolvedValueOnce([{ project_id: 'A', tower_number: '2', classe: 'alta', indice: '33.1', uso: 'Pastagem', declividade: '9' }]);
         const rus = await tool(d, 'gm_torres_criticas').handler({ indicador: 'rusle', limite: 5 });
         expect(rus.torres[0]).toMatchObject({ indice: 33.1, uso: 'Pastagem', declividadeGraus: 9 });
+        expect(rus.torres[0]).not.toHaveProperty('probabilidade');
+        d.mcpReadRepository.listCriticalTowers.mockResolvedValueOnce([{ project_id: 'A', tower_number: '3', classe: 'alta', probabilidade: '0.27', percentil_linha: 95, motivos: ['relevo: LS 2,0× a mediana da linha (14°)'], model_version: 'v1' }]);
+        const risco = await tool(d, 'gm_torres_criticas').handler({ indicador: 'risco' });
+        expect(risco.torres[0]).toMatchObject({ classe: 'alta', probabilidade: 0.27, percentilNaLinha: 95, modelo: 'v1', motivos: ['relevo: LS 2,0× a mediana da linha (14°)'] });
+        expect(risco.torres[0]).not.toHaveProperty('indice');
     });
 
     it('gm_validacao_rusle e gm_pendencias_cadastro usam os repositorios', async () => {

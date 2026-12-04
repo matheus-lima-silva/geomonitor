@@ -6,10 +6,10 @@ import AppIcon from '../../../components/AppIcon';
 import {
   Badge, Button, EmptyState, Modal, Select, Skeleton,
 } from '../../../components/ui';
-import { listTowerEnvironment } from '../services/towerEnvironmentService';
+import { listTowerEnvironment, listTowerRisk } from '../services/towerEnvironmentService';
 import EnvironmentProfileChart from './EnvironmentProfileChart';
 import {
-  INDICATORS, buildProfileRows, classColor, coverage, erosionsByTower, soilColor, soilSegments, summarizeBySoil,
+  INDICATORS, buildProfileRows, classColor, coverage, erosionsByTower, lineSegments, rankByRisk, soilColor, soilSegments, summarizeBySoil,
 } from '../utils/environmentProfile';
 
 const TIPO_LABELS = {
@@ -27,7 +27,30 @@ function FitToRows({ rows, fitKey }) {
   return null;
 }
 
+function FocusTower({ focus }) {
+  const map = useMap();
+  useEffect(() => {
+    if (!map || !focus) return;
+    map.setView([focus.latitude, focus.longitude], 16, { animate: true });
+  }, [map, focus]);
+  return null;
+}
+
 const pct = (v) => (v === null ? '—' : `${Math.round(v * 100)}%`);
+
+const RISK_TONES = { baixa: 'ok', moderada: 'warning', alta: 'danger', muito_alta: 'critical' };
+
+const auc = (v) => (typeof v === 'number' ? v.toFixed(2).replace('.', ',') : '—');
+
+function modelSummary(model) {
+  if (!model) return '';
+  const m = model.metrics || {};
+  const base = `Calibrado em ${m.torres ?? '?'} torres vistoriadas (${m.comErosao ?? '?'} com erosão, ${m.empreendimentos ?? '?'} linhas), validado deixando cada linha de fora.`;
+  if (model.escolhido === 'completo') {
+    return `Modelo completo (RUSLE, relevo, solo, uso e drenagem). ${base} AUC ${auc(m.completo?.aucGeral)}; dentro da linha ${auc(m.completo?.aucDentroDoEmpreendimento)}.`;
+  }
+  return `Modelo só com o índice RUSLE: o modelo com todos os atributos ainda não ganhou dele (dentro da linha ${auc(m.completo?.aucDentroDoEmpreendimento)} contra ${auc(m.rusle?.aucDentroDoEmpreendimento)}). ${base} Treinar de novo quando entrarem vistorias.`;
+}
 
 /**
  * Meio fisico ao longo da linha (cadastro do empreendimento): mapa e perfil com
@@ -35,26 +58,39 @@ const pct = (v) => (v === null ? '—' : `${Math.round(v * 100)}%`);
  * declividade por torre, e as erosoes cadastradas. Somente leitura.
  */
 export default function ProjectEnvironmentModal({ project, erosions = [], onClose }) {
-  const [state, setState] = useState({ status: 'idle', items: [], error: '' });
-  const [indicatorKey, setIndicatorKey] = useState('erodibilidade');
+  const [state, setState] = useState({ status: 'idle', items: [], risk: [], model: null, error: '' });
+  const [indicatorKey, setIndicatorKey] = useState('risco');
+  const [focus, setFocus] = useState(null);
+  const mapBoxRef = useRef(null);
+  const focusTower = (r) => {
+    setFocus({ latitude: r.latitude, longitude: r.longitude, numero: r.numero });
+    mapBoxRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+  };
   const projectId = project?.id;
 
   const load = () => {
     if (!projectId) return;
-    setState({ status: 'loading', items: [], error: '' });
-    listTowerEnvironment(projectId)
-      .then((items) => setState({ status: 'ready', items, error: '' }))
-      .catch((error) => setState({ status: 'error', items: [], error: error?.message || 'Falha ao carregar o meio físico.' }));
+    setState({ status: 'loading', items: [], risk: [], model: null, error: '' });
+    setFocus(null);
+    // o risco e opcional: sem ele a ilustracao continua com os outros indicadores
+    const risk = listTowerRisk(projectId).catch(() => ({ items: [], model: null }));
+    Promise.all([listTowerEnvironment(projectId), risk])
+      .then(([items, r]) => setState({ status: 'ready', items, risk: r.items, model: r.model, error: '' }))
+      .catch((error) => setState({ status: 'error', items: [], risk: [], model: null, error: error?.message || 'Falha ao carregar o meio físico.' }));
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(load, [projectId]);
 
-  const rows = useMemo(() => buildProfileRows(project, state.items), [project, state.items]);
+  const rows = useMemo(() => buildProfileRows(project, state.items, state.risk), [project, state.items, state.risk]);
   const erosionMap = useMemo(() => erosionsByTower(erosions, projectId), [erosions, projectId]);
   const segments = useMemo(() => soilSegments(rows), [rows]);
   const resumo = useMemo(() => summarizeBySoil(rows, erosionMap), [rows, erosionMap]);
   const cov = useMemo(() => coverage(rows), [rows]);
-  const indicator = INDICATORS[indicatorKey];
+  const ranking = useMemo(() => rankByRisk(rows, 15), [rows]);
+  const segmentPairs = useMemo(() => lineSegments(rows), [rows]);
+  const indicatorKeys = Object.keys(INDICATORS).filter((key) => key !== 'risco' || cov.comRisco > 0);
+  const activeKey = indicatorKeys.includes(indicatorKey) ? indicatorKey : 'erodibilidade';
+  const indicator = INDICATORS[activeKey];
 
   if (!project) return null;
 
@@ -100,8 +136,8 @@ export default function ProjectEnvironmentModal({ project, erosions = [], onClos
         <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-end gap-3">
             <div className="w-72">
-              <Select id="environment-indicator" label="Indicador" value={indicatorKey} onChange={(e) => setIndicatorKey(e.target.value)}>
-                {Object.entries(INDICATORS).map(([key, ind]) => <option key={key} value={key}>{ind.label}</option>)}
+              <Select id="environment-indicator" label="Indicador" value={activeKey} onChange={(e) => setIndicatorKey(e.target.value)}>
+                {indicatorKeys.map((key) => <option key={key} value={key}>{INDICATORS[key].label}</option>)}
               </Select>
             </div>
             <div className="flex flex-wrap gap-2 pb-1" data-testid="environment-coverage">
@@ -109,16 +145,17 @@ export default function ProjectEnvironmentModal({ project, erosions = [], onClos
               <Badge tone={cov.comK === cov.torres ? 'ok' : 'warning'}>{`K em ${cov.comK}`}</Badge>
               <Badge tone={cov.comRusle === cov.torres ? 'ok' : 'warning'}>{`RUSLE em ${cov.comRusle}`}</Badge>
               <Badge tone={cov.comDrenagem === cov.torres ? 'ok' : 'warning'}>{`Drenagem em ${cov.comDrenagem}`}</Badge>
+              <Badge tone={cov.comRisco === cov.torres ? 'ok' : 'warning'}>{`Risco em ${cov.comRisco}`}</Badge>
               <Badge tone="neutral">{`${erosionPoints.length} torre(s) com erosão cadastrada`}</Badge>
             </div>
           </div>
-          {cov.comRusle < cov.torres && indicatorKey === 'rusle' ? (
+          {cov.comRusle < cov.torres && (activeKey === 'rusle' || activeKey === 'risco') ? (
             <p className="m-0 text-xs text-warning" data-testid="environment-rusle-warning">
               {`A RUSLE ainda falta em ${cov.torres - cov.comRusle} torre(s): ela depende do uso do solo do MapBiomas, importado pelo Earth Engine.`}
             </p>
           ) : null}
 
-          <div className="h-80 w-full overflow-hidden rounded-xl border border-slate-200" data-testid="environment-map">
+          <div ref={mapBoxRef} className="h-80 w-full overflow-hidden rounded-xl border border-slate-200" data-testid="environment-map">
             <MapContainer center={[rows[0].latitude, rows[0].longitude]} zoom={9} className="h-full w-full" scrollWheelZoom>
               <LayersControl position="topright">
                 <LayersControl.BaseLayer checked name="Topográfico">
@@ -138,11 +175,12 @@ export default function ProjectEnvironmentModal({ project, erosions = [], onClos
                 </LayersControl.BaseLayer>
               </LayersControl>
               <FitToRows rows={rows} fitKey={projectId} />
-              {rows.slice(1).map((r, i) => (
+              <FocusTower focus={focus} />
+              {segmentPairs.map(([a, b]) => (
                 <Polyline
-                  key={`seg-${rows[i].numero}-${r.numero}`}
-                  positions={[[rows[i].latitude, rows[i].longitude], [r.latitude, r.longitude]]}
-                  pathOptions={{ color: classColor(indicator.classOf(rows[i])), weight: 6, opacity: 0.95 }}
+                  key={`seg-${a.numero}-${b.numero}`}
+                  positions={[[a.latitude, a.longitude], [b.latitude, b.longitude]]}
+                  pathOptions={{ color: classColor(indicator.classOf(a)), weight: 6, opacity: 0.95 }}
                 />
               ))}
               {erosionPoints.map((r) => (
@@ -161,7 +199,7 @@ export default function ProjectEnvironmentModal({ project, erosions = [], onClos
           </div>
 
           <div className="rounded-xl border border-slate-200 bg-white p-3">
-            <EnvironmentProfileChart rows={rows} indicatorKey={indicatorKey} erosionMap={erosionMap} segments={segments} />
+            <EnvironmentProfileChart rows={rows} indicatorKey={activeKey} erosionMap={erosionMap} segments={segments} />
           </div>
 
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-600" data-testid="environment-legend">
@@ -185,6 +223,42 @@ export default function ProjectEnvironmentModal({ project, erosions = [], onClos
             </span>
           </div>
           <p className="m-0 text-xs text-slate-500">{indicator.nota}</p>
+
+          {ranking.length ? (
+            <div className="flex flex-col gap-2" data-testid="environment-risk-ranking">
+              <h3 className="m-0 text-sm font-semibold text-slate-800">Torres prioritárias para vistoria</h3>
+              <p className="m-0 text-xs text-slate-500" data-testid="environment-risk-model">{modelSummary(state.model)}</p>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-xs uppercase tracking-wide text-slate-500 border-b border-slate-200">
+                      <th className="py-2 pr-3">Torre</th>
+                      <th className="py-2 pr-3">Chance de erosão</th>
+                      <th className="py-2 pr-3">Classe</th>
+                      <th className="py-2 pr-3">Na linha</th>
+                      <th className="py-2 pr-3">Motivos</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {ranking.map((r) => (
+                      <tr key={`rk-${r.numero}`} className="border-b border-slate-100 align-top">
+                        <td className="py-1.5 pr-3">
+                          <Button size="sm" variant="ghost" onClick={() => focusTower(r)} aria-label={`Ver a torre ${r.numero} no mapa`}>
+                            <AppIcon name="map-pin" className="w-4 h-4" aria-hidden="true" />
+                            {`T${r.numero}`}
+                          </Button>
+                        </td>
+                        <td className="py-2 pr-3">{`${Math.round(r.riscoProbabilidade * 100)}%`}</td>
+                        <td className="py-2 pr-3"><Badge tone={RISK_TONES[r.riscoClasse] || 'neutral'}>{INDICATORS.risco.classLabels[r.riscoClasse] || '—'}</Badge></td>
+                        <td className="py-2 pr-3">{r.riscoPercentil === null ? '—' : `top ${Math.max(1, 100 - r.riscoPercentil)}%`}</td>
+                        <td className="py-2 pr-3 text-xs text-slate-600">{r.riscoMotivos.length ? r.riscoMotivos.join('; ') : 'índice RUSLE alto no conjunto, sem fator isolado'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : null}
 
           <div className="overflow-x-auto">
             <table className="w-full text-sm" data-testid="environment-soil-summary">

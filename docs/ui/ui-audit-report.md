@@ -394,6 +394,8 @@ Botao **"Meio fisico"** no card do empreendimento (ao lado de "Acessos", so com 
 - **Perfil**: componente SVG proprio (`EnvironmentProfileChart`). Mostra a elevacao com os trechos de solo ao fundo, barras por torre e faixas de solo, RUSLE e solapamento, com tooltip nativo (`<title>`).
 - **Indicadores**: erodibilidade (K), RUSLE, solapamento de margem e declividade. A logica e pura e testada em `utils/environmentProfile.js`.
 - **Cores**: as de SVG e Leaflet ficam em constantes do utilitario (mesmo padrao de `SEGMENT_STYLE` em `accessSegments.js`), nao em classes Tailwind.
+- **Risco de erosao (Fase 7, dezembro/2026)**: indicador "Risco de erosao (modelo)", o padrao quando ha risco calculado (`GET /api/projects/:id/tower-risk`; se a busca falhar, o indicador some e o modal segue com os outros). Secao "Torres prioritarias para vistoria": tabela com as 15 torres de maior probabilidade, `Badge` da classe (baixa `ok`, moderada `warning`, alta `danger`, muito alta `critical`), posicao na linha ("top N%") e motivos. O `Button` ghost da torre (icone `map-pin`, `aria-label` "Ver a torre N no mapa") centraliza o mapa nela e rola ate ele. Uma frase resume o modelo ativo e a validacao.
+- **Linha no mapa**: `lineSegments` nao liga torres consecutivas a mais de 3 km (ex.: torre "0A" da ARAPCA, na outra ponta da linha, que antes riscava o mapa de lado a lado).
 
 ## Follow-up suggestions
 

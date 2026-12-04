@@ -156,6 +156,20 @@ Nenhuma variante melhorou a AUC geral (diferencas de -0,01 a -0,03, IC95% cruzan
 - Regressao logistica e random forest com validacao cruzada por linha; saida em `tower_risk` (probabilidade + importancia dos fatores).
 - Comeca quando houver algumas centenas de torres vistoriadas.
 
+**Status (2026-12-03)**: feito em `feat/erosao-fase7-modelo-estatistico`. Base: uma linha por torre vistoriada ou com erosao cadastrada (as features do meio fisico sao fixas por torre, entao torre x vistoria nao acrescenta informacao), rotulo = `temErosao` em alguma vistoria ou erosao cadastrada; 326 torres, 283 com RUSLE, 52 com erosao, 21 empreendimentos (as com erosao concentradas em SIMRLE, BFLCHP, ANGZOE e IABIVP3). Exploracao (scikit-learn, validacao deixando um empreendimento de fora + bootstrap por empreendimento):
+
+| Modelo | AUC geral | AUC dentro do empreendimento |
+|---|---|---|
+| Indice RUSLE puro (sem ajuste) | 0,71 | 0,58 |
+| Logistica so com o indice RUSLE | 0,63 | 0,59 |
+| Logistica com todos os atributos (sem elevacao) | 0,63 | 0,56 |
+| Logistica com todos os atributos + elevacao | 0,69 | 0,63 |
+| Random forest (fatores) | 0,72 | 0,54 |
+
+A elevacao so ganha porque identifica a regiao (torres baixas = poucas linhas com muita erosao, coeficiente negativo) e por isso ficou de fora. Nenhum modelo ganha da RUSLE com seguranca: no bootstrap por empreendimento o melhor (logistica completa) ganha em 58% das reamostragens, e o random forest perde dentro da linha. Coeficientes instaveis (Argissolo com sinal negativo) confirmam que falta base. Logistica pura x random forest: com esta base a logistica foi igual ou melhor e e explicavel, entao o random forest nao entrou no codigo.
+
+Implementado: `utils/towerRisk.js` (logistica L2 por Newton, validacao deixando um empreendimento de fora, bootstrap com semente, regra de promocao, probabilidade, classe, percentil na linha e motivos), migracao `0038` (`risk_models`, `tower_risk`), `scripts/trainTowerRisk.js` (simula; `--apply` grava), `GET /api/projects/:id/tower-risk`, `gm_torres_criticas` com `indicador: risco` e, no modal "Meio fisico", o indicador de risco e a lista "Torres prioritarias para vistoria". **Regra de promocao**: o modelo completo so substitui o da RUSLE quando ganha dentro do empreendimento por 0,02 ou mais, nao perde mais de 0,01 no geral e ganha em 80% ou mais das reamostragens. Hoje fica a logistica so com a RUSLE (a probabilidade e o indice RUSLE calibrado: indice 5 = 9%, 50 = 23%, 200 = 38%). Classes: ate 10% baixa, 10-20% moderada, 20-30% alta, acima muito alta. Motivos: fatores da RUSLE bem acima da mediana do empreendimento (LS 1,5x, C 1,5x, K 1,3x, R 1,2x), erosao ja cadastrada e alerta de solapamento alto (fora do modelo, sem validacao). **Pendente**: rodar a migracao e o `--apply` em producao; treinar de novo a cada lote de vistorias (alvo: algumas centenas de torres com erosao em mais linhas); a RUSLE das 22.148 torres novas (espera o MapBiomas) libera o risco nelas.
+
 ## Fase 8 — Risco dinamico
 
 - Chuva acumulada (Open-Meteo, ja integrado, ou CHIRPS) x suscetibilidade -> alerta de "vistoriar apos evento" no cronograma.

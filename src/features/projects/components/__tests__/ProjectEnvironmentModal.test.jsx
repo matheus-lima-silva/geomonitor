@@ -14,7 +14,7 @@ vi.mock('react-leaflet', () => ({
   useMap: () => null,
 }));
 
-const service = vi.hoisted(() => ({ listTowerEnvironment: vi.fn() }));
+const service = vi.hoisted(() => ({ listTowerEnvironment: vi.fn(), listTowerRisk: vi.fn() }));
 vi.mock('../../services/towerEnvironmentService', () => service);
 
 import ProjectEnvironmentModal from '../ProjectEnvironmentModal';
@@ -36,6 +36,14 @@ const ENV = [
   { towerNumber: '1', elevacaoM: 600, declividadeMediaGraus: 18, solo: { k: 0.032, classeErodibilidade: 'Alta', ibge: { ordem: 'ARGISSOLO' } }, rusle: { classe: 'muito_alta', perdaSoloIndice: 70 }, drenagem: { distanciaM: 30, solapamento: { classe: 'alta' } } },
   { towerNumber: '2', elevacaoM: 480, declividadeMediaGraus: 9, solo: { k: 0.032, classeErodibilidade: 'Alta', ibge: { ordem: 'ARGISSOLO' } }, drenagem: { distanciaM: 90, solapamento: { classe: 'moderada' } } },
 ];
+const RISK = {
+  items: [
+    { towerNumber: '0', probabilidade: 0.08, classe: 'baixa', percentilLinha: 0, motivos: [] },
+    { towerNumber: '1', probabilidade: 0.34, classe: 'muito_alta', percentilLinha: 100, motivos: ['erosão já cadastrada', 'relevo: LS 2,4× a mediana da linha (18°)'] },
+    { towerNumber: '2', probabilidade: 0.15, classe: 'moderada', percentilLinha: 50, motivos: [] },
+  ],
+  model: { version: 'v1', escolhido: 'rusle', metrics: { torres: 283, comErosao: 52, empreendimentos: 21, rusle: { aucDentroDoEmpreendimento: 0.587 }, completo: { aucDentroDoEmpreendimento: 0.559 } } },
+};
 const EROSIONS = [{ id: 'ERS-1', projetoId: 'BFLCHP', torreRef: '1', tiposFeicao: ['ravina'] }];
 
 async function flush() {
@@ -48,6 +56,8 @@ describe('ProjectEnvironmentModal', () => {
 
   beforeEach(() => {
     service.listTowerEnvironment.mockReset();
+    service.listTowerRisk.mockReset();
+    service.listTowerRisk.mockResolvedValue({ items: [], model: null });
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -123,5 +133,40 @@ describe('ProjectEnvironmentModal', () => {
     act(() => root.render(<ProjectEnvironmentModal project={null} onClose={() => {}} />));
     expect(container.innerHTML).toBe('');
     expect(service.listTowerEnvironment).not.toHaveBeenCalled();
+  });
+
+  it('com risco calculado abre no indicador de risco e lista as torres prioritarias', async () => {
+    service.listTowerEnvironment.mockResolvedValue(ENV);
+    service.listTowerRisk.mockResolvedValue(RISK);
+    act(() => root.render(<ProjectEnvironmentModal project={project} erosions={EROSIONS} onClose={() => {}} />));
+    await flush();
+    expect(service.listTowerRisk).toHaveBeenCalledWith('BFLCHP');
+    expect(container.querySelector('#environment-indicator').value).toBe('risco');
+    const cores = [...container.querySelectorAll('[data-testid="segment"]')].map((s) => s.getAttribute('data-color'));
+    expect(cores).toEqual([CLASS_COLORS.baixa, CLASS_COLORS.muito_alta]);
+    expect(container.querySelector('[data-testid="environment-coverage"]').textContent).toContain('Risco em 3');
+    const ranking = container.querySelector('[data-testid="environment-risk-ranking"]');
+    const linhas = [...ranking.querySelectorAll('tbody tr')].map((tr) => tr.textContent);
+    expect(linhas[0]).toContain('T1');
+    expect(linhas[0]).toContain('34%');
+    expect(linhas[0]).toContain('Muito alta');
+    expect(linhas[0]).toContain('top 1%');
+    expect(linhas[0]).toContain('relevo: LS 2,4× a mediana da linha (18°)');
+    expect(linhas[1]).toContain('T2');
+    expect(container.querySelector('[data-testid="environment-risk-model"]').textContent).toContain('ainda não ganhou');
+    const botao = [...ranking.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Ver a torre 1 no mapa');
+    expect(botao).toBeTruthy();
+    act(() => botao.click());
+  });
+
+  it('sem risco (ou falha ao buscar) esconde o indicador e o ranking', async () => {
+    service.listTowerEnvironment.mockResolvedValue(ENV);
+    service.listTowerRisk.mockRejectedValue(new Error('sem tabela'));
+    act(() => root.render(<ProjectEnvironmentModal project={project} erosions={[]} onClose={() => {}} />));
+    await flush();
+    const opcoes = [...container.querySelectorAll('#environment-indicator option')].map((o) => o.value);
+    expect(opcoes).not.toContain('risco');
+    expect(container.querySelector('#environment-indicator').value).toBe('erodibilidade');
+    expect(container.querySelector('[data-testid="environment-risk-ranking"]')).toBeNull();
   });
 });

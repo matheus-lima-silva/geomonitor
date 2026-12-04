@@ -29,18 +29,24 @@ export function soilLabel(order) {
   return SOIL_LABELS[order] || order.charAt(0) + order.slice(1).toLowerCase();
 }
 
-/** Linhas por torre, na ordem natural das torres, juntando cadastro e meio fisico. */
-export function buildProfileRows(project, environmentItems = []) {
+/** Linhas por torre, na ordem natural das torres, juntando cadastro, meio fisico e risco. */
+export function buildProfileRows(project, environmentItems = [], riskItems = []) {
   const byTower = new Map();
   environmentItems.forEach((item) => {
     const key = String(item?.towerNumber ?? '').trim();
     if (key) byTower.set(key, item);
+  });
+  const riskByTower = new Map();
+  riskItems.forEach((item) => {
+    const key = String(item?.towerNumber ?? '').trim();
+    if (key) riskByTower.set(key, item);
   });
   const towers = Array.isArray(project?.torresCoordenadas) ? project.torresCoordenadas : [];
   return towers
     .map((t) => {
       const numero = String(t?.numero ?? '').trim();
       const env = byTower.get(numero) || null;
+      const risco = riskByTower.get(numero) || null;
       const solo = env?.solo || null;
       const rusle = env?.rusle && typeof env.rusle === 'object' ? env.rusle : null;
       const drenagem = env?.drenagem || null;
@@ -62,6 +68,10 @@ export function buildProfileRows(project, environmentItems = []) {
         drenagemDistanciaM: num(drenagem?.distanciaM),
         drenagemNome: drenagem?.nome || null,
         uso: env?.mapbiomas?.classePredominante || null,
+        riscoProbabilidade: num(risco?.probabilidade),
+        riscoClasse: risco?.classe || null,
+        riscoPercentil: num(risco?.percentilLinha),
+        riscoMotivos: Array.isArray(risco?.motivos) ? risco.motivos : [],
       };
     })
     .filter((r) => r.numero && Number.isFinite(r.latitude) && Number.isFinite(r.longitude))
@@ -70,7 +80,19 @@ export function buildProfileRows(project, environmentItems = []) {
 
 export const FOUR_CLASSES = ['baixa', 'moderada', 'alta', 'muito_alta'];
 
+const FOUR_LABELS = { baixa: 'Baixa', moderada: 'Moderada', alta: 'Alta', muito_alta: 'Muito alta' };
+
 export const INDICATORS = {
+  risco: {
+    label: 'Risco de erosão (modelo)',
+    barLabel: 'Probabilidade de erosão (%)',
+    classes: FOUR_CLASSES,
+    classLabels: FOUR_LABELS,
+    classOf: (r) => r.riscoClasse,
+    valueOf: (r) => (r.riscoProbabilidade === null ? null : r.riscoProbabilidade * 100),
+    format: (v) => `${Math.round(v)}%`,
+    nota: 'Chance de uma torre vistoriada ter erosão, calibrada nas vistorias e erosões cadastradas (modelo estatístico da Fase 7). Até 10% baixa, 10–20% moderada, 20–30% alta, acima de 30% muito alta. Serve para ordenar vistorias.',
+  },
   erodibilidade: {
     label: 'Erodibilidade do solo (K)',
     barLabel: 'Fator K [t·h/(MJ·mm)]',
@@ -85,7 +107,7 @@ export const INDICATORS = {
     label: 'Suscetibilidade (RUSLE)',
     barLabel: 'Índice RUSLE (relativo)',
     classes: FOUR_CLASSES,
-    classLabels: { baixa: 'Baixa', moderada: 'Moderada', alta: 'Alta', muito_alta: 'Muito alta' },
+    classLabels: FOUR_LABELS,
     classOf: (r) => r.rusleClasse,
     valueOf: (r) => r.rusleIndice,
     format: (v) => v.toFixed(1),
@@ -95,7 +117,7 @@ export const INDICATORS = {
     label: 'Solapamento de margem',
     barLabel: 'Distância ao curso d’água (m, invertida)',
     classes: FOUR_CLASSES,
-    classLabels: { baixa: 'Baixa', moderada: 'Moderada', alta: 'Alta', muito_alta: 'Muito alta' },
+    classLabels: FOUR_LABELS,
     classOf: (r) => r.solapamentoClasse,
     // barra maior = mais perto do curso d'agua
     valueOf: (r) => (r.drenagemDistanciaM === null ? null : Math.max(0, 500 - Math.min(r.drenagemDistanciaM, 500))),
@@ -119,6 +141,34 @@ export const INDICATORS = {
     nota: 'Declividade média num raio de 50 m da torre (Copernicus DEM, 30 m).',
   },
 };
+
+function distanceM(a, b) {
+  const rad = Math.PI / 180;
+  const dLat = (b.latitude - a.latitude) * rad;
+  const dLon = (b.longitude - a.longitude) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.latitude * rad) * Math.cos(b.latitude * rad) * Math.sin(dLon / 2) ** 2;
+  return 2 * 6371000 * Math.asin(Math.sqrt(h));
+}
+
+/**
+ * Pares de torres consecutivas para desenhar a linha no mapa. Pula saltos maiores
+ * que maxGapM (ex.: torre "0A" do outro lado da linha, ou trecho sem torres).
+ */
+export function lineSegments(rows, maxGapM = 3000) {
+  const out = [];
+  for (let i = 1; i < rows.length; i += 1) {
+    if (distanceM(rows[i - 1], rows[i]) <= maxGapM) out.push([rows[i - 1], rows[i]]);
+  }
+  return out;
+}
+
+/** Torres com maior probabilidade de erosao (desempate pela ordem da linha). */
+export function rankByRisk(rows, limit = 15) {
+  return rows
+    .filter((r) => r.riscoProbabilidade !== null)
+    .sort((a, b) => (b.riscoProbabilidade - a.riscoProbabilidade) || compareTowerNumbers(a.numero, b.numero))
+    .slice(0, limit);
+}
 
 /** Trechos contiguos com a mesma classe de solo. */
 export function soilSegments(rows) {
@@ -192,6 +242,7 @@ export function coverage(rows) {
     comK: rows.filter((r) => r.k !== null).length,
     comRusle: rows.filter((r) => r.rusleClasse).length,
     comDrenagem: rows.filter((r) => r.solapamentoClasse).length,
+    comRisco: rows.filter((r) => r.riscoClasse).length,
   };
 }
 

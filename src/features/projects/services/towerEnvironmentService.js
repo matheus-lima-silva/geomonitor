@@ -11,6 +11,21 @@ export async function listTowerEnvironment(projectId) {
   return Array.isArray(result?.data) ? result.data : [];
 }
 
+/**
+ * Risco de erosao por torre (Fase 7): probabilidade do modelo ativo, classe,
+ * percentil na linha e motivos, mais o resumo do modelo (escolhido e validacao).
+ */
+export async function listTowerRisk(projectId) {
+  const result = await fetchWithHateoas({
+    href: `${API_BASE_URL}/projects/${encodeURIComponent(projectId)}/tower-risk`,
+    method: 'GET',
+  });
+  return {
+    items: Array.isArray(result?.data) ? result.data : [],
+    model: result?.model || null,
+  };
+}
+
 /** Indexa por numero da torre (texto). */
 export function indexByTower(items = []) {
   const map = new Map();

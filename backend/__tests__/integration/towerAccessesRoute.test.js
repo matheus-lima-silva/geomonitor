@@ -55,6 +55,15 @@ jest.mock('../../repositories', () => {
         towerEnvironmentRepository: {
             listByProject: jest.fn(async () => [{ projectId: 'ARAPCA', towerNumber: '104', elevacaoM: 659, declividadeMediaGraus: 9.5, usosSoloSugeridos: ['pastagem'] }]),
         },
+        towerRiskRepository: {
+            listByProject: jest.fn(async (projectId) => (projectId === 'ARAPCA'
+                ? [{ towerNumber: '104', probabilidade: 0.31, classe: 'muito_alta', percentilLinha: 100, motivos: ['erosão já cadastrada'] }]
+                : [])),
+            getActiveModel: jest.fn(async () => ({
+                version: '2026-12-03-rusle-283t', escolhido: 'rusle', trainedAt: '2026-12-03T12:00:00.000Z',
+                model: { features: ['logRusle'] }, metrics: { torres: 283, rusle: { aucGeral: 0.63 } },
+            })),
+        },
         erosionRepository: { list: noopList },
         reportJobRepository: { list: noopList },
         userRepository: { list: noopList, listPaginated: jest.fn(async () => ({ items: [], total: 0, page: 1, limit: 50 })) },
@@ -172,5 +181,26 @@ describe('GET /api/projects/:id/tower-environment', () => {
         expect(res.status).toBe(200);
         expect(res.body.data[0]).toMatchObject({ towerNumber: '104', elevacaoM: 659 });
         expect(res.body._links.self.href).toContain('/projects/ARAPCA/tower-environment');
+    });
+});
+
+describe('GET /api/projects/:id/tower-risk', () => {
+    it('lista o risco por torre com o resumo do modelo ativo', async () => {
+        const res = await request(app).get('/api/projects/arapca/tower-risk').set('Authorization', 'Bearer t');
+        expect(res.status).toBe(200);
+        expect(res.body.status).toBe('success');
+        expect(res.body.data[0]).toMatchObject({ towerNumber: '104', classe: 'muito_alta', motivos: ['erosão já cadastrada'] });
+        expect(res.body.model).toEqual({
+            version: '2026-12-03-rusle-283t', escolhido: 'rusle', trainedAt: '2026-12-03T12:00:00.000Z', metrics: { torres: 283, rusle: { aucGeral: 0.63 } },
+        });
+        expect(res.body.model).not.toHaveProperty('model');
+        expect(res.body._links.self.href).toContain('/projects/ARAPCA/tower-risk');
+        expect(res.body._links.environment.href).toContain('/projects/ARAPCA/tower-environment');
+    });
+
+    it('empreendimento sem risco calculado devolve lista vazia', async () => {
+        const res = await request(app).get('/api/projects/OUTRO/tower-risk').set('Authorization', 'Bearer t');
+        expect(res.status).toBe(200);
+        expect(res.body.data).toEqual([]);
     });
 });

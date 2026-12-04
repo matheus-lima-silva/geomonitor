@@ -53,7 +53,7 @@ Seguranca:
 | `gm_empreendimento` | `id` (sigla) | Cadastro (nome, tensao, extensao, torres) e cobertura do meio fisico: com RUSLE, MapBiomas e drenagem. Inclui classes de RUSLE e de solapamento, vistorias, erosoes e acessos. |
 | `gm_torre` | `empreendimento`, `torre` | Coordenada e meio fisico da torre (relevo, uso, solo/K, RUSLE e fatores, drenagem e solapamento, ANADEM, LS por fluxo). Inclui fotos, erosoes e vistorias que citam a torre, e se alguma vistoria marcou erosao nela. |
 | `gm_ponto` | `latitude`, `longitude`, `lerRelevo` (padrao true) | Diagnostico de uma coordenada qualquer: solo IBGE e K Embrapa no ponto, drenagem mais proxima com risco de solapamento, fator R e declividade/cobertura lidas na hora (Copernicus e WorldCover, alguns segundos). Inclui LS e a torre mais proxima com a RUSLE dela. O fator C so existe para torres (MapBiomas). Avisa se o ponto esta fora da area coberta pelas bases recortadas. |
-| `gm_torres_criticas` | `indicador` (`rusle` ou `solapamento`), `empreendimento`, `classe`, `limite` | Ranking de torres. Por RUSLE ordena pelo indice; por solapamento, pela classe e pela distancia ao curso d'agua. |
+| `gm_torres_criticas` | `indicador` (`risco`, `rusle` ou `solapamento`), `empreendimento`, `classe`, `limite` | Ranking de torres. Por risco ordena pela probabilidade do modelo da Fase 7 (com percentil na linha e motivos); por RUSLE, pelo indice; por solapamento, pela classe e pela distancia ao curso d'agua. |
 | `gm_validacao_rusle` | - | AUC geral e dentro do empreendimento de cada fator, e taxa de erosao por classe. E a mesma saida de `scripts/validateRusle.js`. |
 | `gm_pendencias_cadastro` | - | Empreendimentos com menos da metade das torres declaradas, e torres sem meio fisico, sem MapBiomas ou sem RUSLE (por empreendimento). |
 | `gm_erosoes` | `empreendimento`, `tipo`, `status`, `limite` | Erosoes cadastradas com torre, status, criticidade, tipos de feicao e coordenada. |
@@ -65,6 +65,7 @@ Todas devolvem JSON em texto. Um erro (ex.: torre inexistente) volta como result
 - "Como esta a torre 404 da LBAPCA2?" chama `gm_torre`.
 - "Diagnostique o ponto -21.4668, -46.7945 (PE-24)" chama `gm_ponto`.
 - "Quais torres da ARAPCA tem maior risco de solapamento?" chama `gm_torres_criticas`.
+- "Quais torres da ARAPCA devo vistoriar primeiro?" chama `gm_torres_criticas` com `indicador: risco`.
 - "A RUSLE melhorou depois das ultimas vistorias?" chama `gm_validacao_rusle`.
 
 ## Desenvolvimento

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  INDICATORS, buildProfileRows, coverage, erosionsByTower, normalizeErodibilityClass, soilLabel, soilSegments, summarizeBySoil,
+  INDICATORS, buildProfileRows, coverage, erosionsByTower, lineSegments, normalizeErodibilityClass, rankByRisk, soilLabel, soilSegments, summarizeBySoil,
 } from '../environmentProfile';
 
 const project = {
@@ -72,6 +72,35 @@ describe('environmentProfile', () => {
     expect(lat).toMatchObject({ label: 'Latossolo', torres: 2, pctKAlto: 0, declividadeMedia: 12, pctRusleAlta: 0.5, erosoes: 2 });
     expect(lat.kMediano).toBeCloseTo(0.0105);
     expect(resumo.find((r) => r.ordem === 'AREA_URBANA').label).toBe('Área urbana');
-    expect(coverage(rows)).toEqual({ torres: 4, comMeioFisico: 4, comK: 3, comRusle: 4, comDrenagem: 2 });
+    expect(coverage(rows)).toEqual({ torres: 4, comMeioFisico: 4, comK: 3, comRusle: 4, comDrenagem: 2, comRisco: 0 });
+  });
+
+  it('risco por torre: indicador e ranking', () => {
+    const risk = [
+      { towerNumber: '0', probabilidade: 0.05, classe: 'baixa', percentilLinha: 0, motivos: [] },
+      { towerNumber: '2', probabilidade: 0.31, classe: 'muito_alta', percentilLinha: 100, motivos: ['relevo: LS 3,0× a mediana da linha (21°)'] },
+      { towerNumber: '10', probabilidade: 0.31, classe: 'muito_alta', percentilLinha: 100, motivos: [] },
+    ];
+    const rows = buildProfileRows(project, env, risk);
+    expect(rows[1]).toMatchObject({ riscoProbabilidade: 0.31, riscoClasse: 'muito_alta', riscoPercentil: 100 });
+    expect(rows[3]).toMatchObject({ riscoProbabilidade: null, riscoClasse: null, riscoMotivos: [] });
+    expect(INDICATORS.risco.classOf(rows[1])).toBe('muito_alta');
+    expect(INDICATORS.risco.valueOf(rows[0])).toBeCloseTo(5);
+    expect(INDICATORS.risco.format(31)).toBe('31%');
+    expect(INDICATORS.risco.valueOf(rows[3])).toBeNull();
+    expect(rankByRisk(rows).map((r) => r.numero)).toEqual(['2', '10', '0']);
+    expect(rankByRisk(rows, 1)).toHaveLength(1);
+    expect(coverage(rows).comRisco).toBe(3);
+  });
+
+  it('linha no mapa pula saltos entre torres distantes', () => {
+    const rows = [
+      { numero: '0', latitude: -21.775, longitude: -48.252 },
+      { numero: '0A', latitude: -21.795, longitude: -46.612 },
+      { numero: '1', latitude: -21.776, longitude: -48.251 },
+      { numero: '2', latitude: -21.778, longitude: -48.247 },
+    ];
+    expect(lineSegments(rows).map(([a, b]) => `${a.numero}-${b.numero}`)).toEqual(['1-2']);
+    expect(lineSegments(rows, 1e7)).toHaveLength(3);
   });
 });

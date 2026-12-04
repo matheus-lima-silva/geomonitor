@@ -765,6 +765,8 @@ Tabela Postgres: `tower_environment` (migracao `0033`), preenchida por `backend/
 
 ---
 
+| GET | `/api/projects/:id/tower-risk` | `requireActiveUser` | Risco de erosao por torre (Fase 7, tabela `tower_risk`): `towerNumber`, `probabilidade` (0 a 1, calibrada nas torres vistoriadas), `classe` (`baixa` < 10%, `moderada` < 20%, `alta` < 30%, `muito_alta`), `percentilLinha` (0 a 100 dentro do empreendimento), `motivos` (textos: fatores da RUSLE acima da mediana da linha, erosao ja cadastrada, alerta de solapamento fora do modelo), `modelVersion`, `computedAt`. Fora de `data`, `model` traz o modelo ativo (`version`, `escolhido` = `rusle` ou `completo`, `trainedAt`, `metrics` da validacao deixando um empreendimento de fora) ou `null`. Torres sem indice RUSLE nao aparecem. Link `environment` para o meio fisico |
+
 ## Project Report Defaults (`/api/projects/:id/report-defaults`)
 
 Tabela Postgres: `project_report_defaults`. Configuracoes por projeto para geracao de relatorios (buffer de faixa de servidao, raio de sugestao de torre, textos base).
