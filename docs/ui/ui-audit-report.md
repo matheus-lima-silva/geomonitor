@@ -397,6 +397,14 @@ Botao **"Meio fisico"** no card do empreendimento (ao lado de "Acessos", so com 
 - **Risco de erosao (Fase 7, dezembro/2026)**: indicador "Risco de erosao (modelo)", o padrao quando ha risco calculado (`GET /api/projects/:id/tower-risk`; se a busca falhar, o indicador some e o modal segue com os outros). Secao "Torres prioritarias para vistoria": tabela com as 15 torres de maior probabilidade, `Badge` da classe (baixa `ok`, moderada `warning`, alta `danger`, muito alta `critical`), posicao na linha ("top N%") e motivos. O `Button` ghost da torre (icone `map-pin`, `aria-label` "Ver a torre N no mapa") centraliza o mapa nela e rola ate ele. Uma frase resume o modelo ativo e a validacao.
 - **Linha no mapa**: `lineSegments` nao liga torres consecutivas a mais de 3 km (ex.: torre "0A" da ARAPCA, na outra ponta da linha, que antes riscava o mapa de lado a lado).
 
+## Risco de erosao de todas as linhas no Dashboard (dezembro/2026)
+
+Card **"Risco de erosao por linha (modelo)"** no Dashboard de monitoramento, antes do mapa de calor: `LineRiskOverview` (`src/features/projects/components/`), dados do `GET /api/tower-risk/overview` (Fase 6 do plano de erosao). Somente leitura.
+
+- Primitivos: `Card` (nested), `Badge` (versao do modelo; classe da torre com os mesmos tons do modal do meio fisico), `Button` (ghost na sigla da linha, com `aria-pressed`, para filtrar; outline "Todas as linhas" para limpar), `Skeleton` (carregando), `EmptyState` (icone `mountain`, risco ainda nao calculado). Erro na rota esconde o card para nao derrubar o Dashboard.
+- **Mapa em canvas**: as ~20 mil torres sao desenhadas por uma camada imperativa (`L.canvas` + `L.circleMarker` com tooltip), nao por um `CircleMarker` React por torre; risco alto por cima e com raio maior. Primeiro uso do item "desenho no mapa em canvas" da Fase 9.
+- **Cores**: `CLASS_COLORS` de `utils/environmentProfile.js` (as mesmas do modal), aplicadas por `style` em SVG/Leaflet e nas barras de distribuicao por classe.
+
 ## Follow-up suggestions
 
 - Add regression tests for the paginated trash modal (cover page boundaries, empty pages, filter + sort interaction). Existing tests cover `WorkspacesTab.lixeira` but not the modal's pagination edge cases.

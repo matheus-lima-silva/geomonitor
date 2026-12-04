@@ -56,6 +56,11 @@ jest.mock('../../repositories', () => {
             listByProject: jest.fn(async () => [{ projectId: 'ARAPCA', towerNumber: '104', elevacaoM: 659, declividadeMediaGraus: 9.5, usosSoloSugeridos: ['pastagem'] }]),
         },
         towerRiskRepository: {
+            overview: jest.fn(async () => ({
+                projects: [{ projectId: 'ARAPCA', nome: 'Araraquara', comRisco: 2, porClasse: { baixa: 1, moderada: 0, alta: 0, muito_alta: 1 }, altas: 1, pctAltas: 0.5, probMedia: 0.2, probMax: 0.31, erosoes: 1 }],
+                top: [{ projectId: 'ARAPCA', nome: 'Araraquara', towerNumber: '104', probabilidade: 0.31, classe: 'muito_alta', percentilLinha: 100, motivos: [] }],
+                points: [['ARAPCA', '104', -21.9, -47.5, 0.31, 'muito_alta']],
+            })),
             listByProject: jest.fn(async (projectId) => (projectId === 'ARAPCA'
                 ? [{ towerNumber: '104', probabilidade: 0.31, classe: 'muito_alta', percentilLinha: 100, motivos: ['erosão já cadastrada'] }]
                 : [])),
@@ -202,5 +207,21 @@ describe('GET /api/projects/:id/tower-risk', () => {
         const res = await request(app).get('/api/projects/OUTRO/tower-risk').set('Authorization', 'Bearer t');
         expect(res.status).toBe(200);
         expect(res.body.data).toEqual([]);
+    });
+});
+
+describe('GET /api/tower-risk/overview', () => {
+    it('resume o risco de todas as linhas com links para cada empreendimento', async () => {
+        const { towerRiskRepository } = require('../../repositories');
+        const res = await request(app).get('/api/tower-risk/overview?top=10').set('Authorization', 'Bearer t');
+        expect(res.status).toBe(200);
+        expect(towerRiskRepository.overview).toHaveBeenCalledWith({ topLimit: '10' });
+        expect(res.body.data.projects[0]).toMatchObject({ projectId: 'ARAPCA', pctAltas: 0.5 });
+        expect(res.body.data.projects[0]._links.towerRisk.href).toContain('/projects/ARAPCA/tower-risk');
+        expect(res.body.data.top[0]._links.project.href).toMatch(/\/projects\/ARAPCA$/);
+        expect(res.body.data.points).toEqual([['ARAPCA', '104', -21.9, -47.5, 0.31, 'muito_alta']]);
+        expect(res.body.model).toMatchObject({ version: '2026-12-03-rusle-283t' });
+        expect(res.body.model).not.toHaveProperty('model');
+        expect(res.body._links.self.href).toContain('/tower-risk/overview');
     });
 });

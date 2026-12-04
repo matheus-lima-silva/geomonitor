@@ -142,7 +142,79 @@ async function listByProject(projectId) {
     }));
 }
 
+/**
+ * Visao de todas as linhas (Dashboard, Fase 6): resumo do risco por
+ * empreendimento, as torres de maior probabilidade e os pontos para o mapa.
+ * A probabilidade vem de um modelo unico calibrado em todas as linhas, entao e
+ * comparavel entre elas.
+ */
+async function overview({ topLimit = 30 } = {}) {
+    const [byProject, top, points] = await Promise.all([
+        postgresStore.query(`
+            SELECT r.project_id, max(p.payload->>'nome') AS nome,
+                   count(*)::int AS com_risco,
+                   count(*) FILTER (WHERE r.classe = 'baixa')::int AS baixa,
+                   count(*) FILTER (WHERE r.classe = 'moderada')::int AS moderada,
+                   count(*) FILTER (WHERE r.classe = 'alta')::int AS alta,
+                   count(*) FILTER (WHERE r.classe = 'muito_alta')::int AS muito_alta,
+                   avg(r.probabilidade) AS prob_media,
+                   max(r.probabilidade) AS prob_max,
+                   (SELECT count(*) FROM erosions e WHERE e.project_id = r.project_id)::int AS erosoes
+            FROM tower_risk r
+            LEFT JOIN projects p ON p.id = r.project_id
+            GROUP BY r.project_id
+        `),
+        postgresStore.query(`
+            SELECT r.project_id, p.payload->>'nome' AS nome, r.tower_number, r.probabilidade,
+                   r.classe, r.percentil_linha, r.motivos
+            FROM tower_risk r
+            LEFT JOIN projects p ON p.id = r.project_id
+            ORDER BY r.probabilidade DESC, r.project_id, r.tower_number
+            LIMIT $1
+        `, [Math.max(1, Math.min(200, Number(topLimit) || 30))]),
+        postgresStore.query(`
+            SELECT r.project_id, r.tower_number, te.latitude, te.longitude, r.probabilidade, r.classe
+            FROM tower_risk r
+            JOIN tower_environment te ON te.project_id = r.project_id AND te.tower_number = r.tower_number
+        `),
+    ]);
+
+    const projects = byProject.rows.map((row) => {
+        const altas = row.alta + row.muito_alta;
+        return {
+            projectId: row.project_id,
+            nome: row.nome || row.project_id,
+            comRisco: row.com_risco,
+            porClasse: { baixa: row.baixa, moderada: row.moderada, alta: row.alta, muito_alta: row.muito_alta },
+            altas,
+            pctAltas: row.com_risco ? altas / row.com_risco : 0,
+            probMedia: Number(row.prob_media),
+            probMax: Number(row.prob_max),
+            erosoes: row.erosoes,
+        };
+    }).sort((a, b) => b.pctAltas - a.pctAltas || b.probMedia - a.probMedia);
+
+    return {
+        projects,
+        top: top.rows.map((row) => ({
+            projectId: row.project_id,
+            nome: row.nome || row.project_id,
+            towerNumber: row.tower_number,
+            probabilidade: Number(row.probabilidade),
+            classe: row.classe,
+            percentilLinha: row.percentil_linha,
+            motivos: row.motivos || [],
+        })),
+        // compacto para o mapa: [projeto, torre, lat, lon, probabilidade, classe]
+        points: points.rows.map((row) => [
+            row.project_id, row.tower_number, Number(row.latitude), Number(row.longitude),
+            Math.round(Number(row.probabilidade) * 1000) / 1000, row.classe,
+        ]),
+    };
+}
+
 module.exports = {
+    overview,
     listTrainingSet,
     listEnvironmentForScoring,
     listRegisteredErosionKeys,

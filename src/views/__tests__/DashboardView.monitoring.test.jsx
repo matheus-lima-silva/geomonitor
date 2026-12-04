@@ -40,6 +40,10 @@ vi.mock('react-leaflet', () => ({
   }),
 }));
 
+vi.mock('../../features/projects/components/LineRiskOverview', () => ({
+  default: () => <div data-testid="line-risk-overview-stub" />,
+}));
+
 vi.mock('../../context/AuthContext', () => ({
   useAuth: () => ({
     user: {
@@ -236,6 +240,7 @@ describe('DashboardView monitoring top notice', () => {
       await Promise.resolve();
     });
 
+    expect(container.querySelector('[data-testid="line-risk-overview-stub"]')).toBeTruthy();
     expect(container.textContent).toContain('Prazo');
     expect(container.textContent).toContain('Status prazo');
     expect(container.textContent).toContain('Status op.');

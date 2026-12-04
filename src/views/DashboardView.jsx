@@ -25,6 +25,7 @@ import AppShell from '../layout/AppShell';
 import MandatoryProfileUpdateView from '../features/auth/components/MandatoryProfileUpdateView';
 import ProfileModal from '../features/auth/components/ProfileModal';
 import TopPlanningAlert from '../features/monitoring/components/TopPlanningAlert';
+import LineRiskOverview from '../features/projects/components/LineRiskOverview';
 import { subscribeProjects } from '../services/projectService';
 import { subscribeInspections } from '../services/inspectionService';
 import { subscribeErosions } from '../services/erosionService';
@@ -784,6 +785,8 @@ function DashboardMonitoring({ viewModel, pendingProjects, now, onCriticalityBar
           </Card>
         </div>
       </div>
+
+      <LineRiskOverview />
 
       <Card variant="nested">
         <div className="mb-3 flex items-center justify-between gap-3">

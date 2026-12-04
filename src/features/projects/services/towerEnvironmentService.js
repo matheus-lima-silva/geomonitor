@@ -35,3 +35,22 @@ export function indexByTower(items = []) {
   });
   return map;
 }
+
+/**
+ * Risco de todas as linhas (Fase 6): resumo por empreendimento, torres de maior
+ * probabilidade e pontos compactos para o mapa do Dashboard. Ponto de entrada
+ * global (sem recurso pai); os itens trazem `_links` para o empreendimento.
+ */
+export async function listTowerRiskOverview() {
+  const result = await fetchWithHateoas({
+    href: `${API_BASE_URL}/tower-risk/overview`,
+    method: 'GET',
+  });
+  const data = result?.data || {};
+  return {
+    projects: Array.isArray(data.projects) ? data.projects : [],
+    top: Array.isArray(data.top) ? data.top : [],
+    points: Array.isArray(data.points) ? data.points : [],
+    model: result?.model || null,
+  };
+}
