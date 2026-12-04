@@ -277,6 +277,9 @@ function toAscii(value) {
 
 function parseNumeric(value) {
   if (value === null || value === undefined) return null;
+  // Numero entra direto: normalizeText faz String(value || ''), que transformava o 0 em vazio
+  // e a distancia 0 (erosao na borda da via ou na base da torre) virava "nao informada".
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   const text = normalizeText(value).replace(',', '.');
   if (!text) return null;
   const parsed = Number(text);

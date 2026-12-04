@@ -301,6 +301,7 @@ function toAscii(value) {
 }
 function parseNumeric(value) {
   if (value === null || value === void 0) return null;
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
   const text = normalizeText(value).replace(",", ".");
   if (!text) return null;
   const parsed = Number(text);

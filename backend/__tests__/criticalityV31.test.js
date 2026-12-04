@@ -40,6 +40,33 @@ describe('Criticidade V3.1 — escala de via de acesso', () => {
         expect(via({ profundidade_m: 0.2, distancia_estrutura_m: distance }).exposicao_classe).toBe(classe);
     });
 
+    // parseNumeric passava o valor por String(value || ''): o 0 numerico virava "nao informado".
+    it('distancia 0 enviada como numero vale o mesmo que "0" (erosao na borda da via)', () => {
+        const numero = via({ profundidade_m: 0.2, distancia_estrutura_m: 0 });
+        const texto = via({ profundidade_m: 0.2, distancia_estrutura_m: '0' });
+        expect(numero.exposicao_classe).toBe('E4');
+        expect(numero.exposicao_classe).toBe(texto.exposicao_classe);
+        expect(numero.criticidade_score).toBe(texto.criticidade_score);
+        expect(numero.alertas_validacao).toEqual(texto.alertas_validacao);
+    });
+
+    it('profundidade e declividade 0 numericas valem o mesmo que "0"', () => {
+        const numero = via({ profundidade_m: 0, declividade_graus: 0, distancia_estrutura_m: 2 });
+        const texto = via({ profundidade_m: '0', declividade_graus: '0', distancia_estrutura_m: 2 });
+        expect(numero.profundidade_classe).toBe(texto.profundidade_classe);
+        expect(numero.declividade_classe).toBe(texto.declividade_classe);
+        expect(numero.criticidade_score).toBe(texto.criticidade_score);
+        expect(numero.alertas_validacao).toEqual(texto.alertas_validacao);
+    });
+
+    it('fora de acesso, distancia 0 numerica tambem e lida (erosao na base da torre)', () => {
+        const base = { tipo_erosao: 'ravina', profundidade_m: 2, declividade_graus: 10, tipo_solo: 'argiloso', local_tipo: 'faixa_servidao' };
+        const numero = calcular_criticidade({ ...base, distancia_estrutura_m: 0 });
+        const texto = calcular_criticidade({ ...base, distancia_estrutura_m: '0' });
+        expect(numero.exposicao_classe).toBe(texto.exposicao_classe);
+        expect(numero.criticidade_score).toBe(texto.criticidade_score);
+    });
+
     it('sem profundidade, infere a classe pela resposta da caminhonete', () => {
         expect(via({}, { caminhonetePassa: 'nao_passa' })).toMatchObject({ profundidade_classe: 'P4', profundidade_inferida: true });
         expect(via({}, { caminhonetePassa: 'dificuldade' }).profundidade_classe).toBe('P3');
