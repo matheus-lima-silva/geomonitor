@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  INDICATORS, buildProfileRows, coverage, erosionsByTower, lineSegments, normalizeErodibilityClass, rankByRisk, soilLabel, soilSegments, summarizeBySoil,
+  INDICATORS, buildProfileRows, coverage, rainClass, erosionsByTower, lineSegments, normalizeErodibilityClass, rankByRisk, soilLabel, soilSegments, summarizeBySoil,
 } from '../environmentProfile';
 
 const project = {
@@ -72,7 +72,7 @@ describe('environmentProfile', () => {
     expect(lat).toMatchObject({ label: 'Latossolo', torres: 2, pctKAlto: 0, declividadeMedia: 12, pctRusleAlta: 0.5, erosoes: 2 });
     expect(lat.kMediano).toBeCloseTo(0.0105);
     expect(resumo.find((r) => r.ordem === 'AREA_URBANA').label).toBe('Área urbana');
-    expect(coverage(rows)).toEqual({ torres: 4, comMeioFisico: 4, comK: 3, comRusle: 4, comDrenagem: 2, comRisco: 0 });
+    expect(coverage(rows)).toEqual({ torres: 4, comMeioFisico: 4, comK: 3, comRusle: 4, comDrenagem: 2, comRisco: 0, comChuva: 0 });
   });
 
   it('risco por torre: indicador e ranking', () => {
@@ -102,5 +102,19 @@ describe('environmentProfile', () => {
     ];
     expect(lineSegments(rows).map(([a, b]) => `${a.numero}-${b.numero}`)).toEqual(['1-2']);
     expect(lineSegments(rows, 1e7)).toHaveLength(3);
+  });
+  it('risco dinamico: classe pela chuva e linhas com a chuva da torre', () => {
+    expect(rainClass(null)).toBeNull();
+    expect(rainClass({ chuva: null, nivel: 'vistoriar' })).toBeNull();
+    expect(rainClass({ chuva: { max72h: 90 }, nivel: 'vistoriar', previsto: 'atencao' })).toBe('vistoriar');
+    expect(rainClass({ chuva: { max72h: 10 }, nivel: null, previsto: 'atencao' })).toBe('previsto');
+    expect(rainClass({ chuva: { max72h: 0 }, nivel: null, previsto: null })).toBe('sem_alerta');
+    const project = { torresCoordenadas: [{ numero: '1', latitude: '-22.6', longitude: '-45.0' }, { numero: '2', latitude: '-22.7', longitude: '-45.1' }] };
+    const rows = buildProfileRows(project, [], [], [{ towerNumber: '1', nivel: 'atencao', chuva: { max72h: 52.5, previsao72h: 3, dataEvento: '2026-12-03' } }]);
+    expect(rows[0]).toMatchObject({ chuvaClasse: 'atencao', chuva72h: 52.5, chuvaPrevisao72h: 3, chuvaDataEvento: '2026-12-03' });
+    expect(rows[1]).toMatchObject({ chuvaClasse: null, chuva72h: null });
+    expect(coverage(rows).comChuva).toBe(1);
+    expect(INDICATORS.chuva.classOf(rows[0])).toBe('atencao');
+    expect(INDICATORS.chuva.format(INDICATORS.chuva.valueOf(rows[0]))).toBe('53 mm');
   });
 });

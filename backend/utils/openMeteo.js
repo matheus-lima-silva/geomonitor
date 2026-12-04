@@ -175,12 +175,80 @@ async function fetchDailyWeather({ lat, lon, start, end, now = new Date(), fetch
     return { ...result, cached: false };
 }
 
+const RAIN_BATCH_SIZE = 100;
+const RAIN_TIMEOUT_MS = Number(process.env.OPEN_METEO_RAIN_TIMEOUT_MS) || 20000;
+
+/**
+ * Chuva diaria (mm) de varias celulas numa so requisicao por lote (o Open-Meteo
+ * aceita listas de coordenadas e responde um array na mesma ordem): `pastDays`
+ * dias antes de hoje, hoje e `forecastDays` dias depois. Sem cache em memoria: o
+ * retrato fica em rain_cells (utils/rainRefresh.js). Lanca WeatherUpstreamError.
+ * cells: [{ cellId, latitude, longitude }] -> [{ cellId, days: [{ date, mm }] }]
+ */
+async function fetchRainCells(cells, { pastDays = 7, forecastDays = 3, fetchImpl = global.fetch } = {}) {
+    const out = [];
+    for (let start = 0; start < cells.length; start += RAIN_BATCH_SIZE) {
+        const batch = cells.slice(start, start + RAIN_BATCH_SIZE);
+        const params = new URLSearchParams({
+            latitude: batch.map((c) => Number(c.latitude).toFixed(4)).join(','),
+            longitude: batch.map((c) => Number(c.longitude).toFixed(4)).join(','),
+            daily: 'precipitation_sum',
+            timezone: TIMEZONE,
+            past_days: String(pastDays),
+            forecast_days: String(forecastDays + 1),
+        });
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), RAIN_TIMEOUT_MS);
+        let response;
+        try {
+            response = await fetchImpl(`${FORECAST_URL}?${params.toString()}`, {
+                signal: controller.signal,
+                headers: { Accept: 'application/json' },
+            });
+        } catch (error) {
+            if (error?.name === 'AbortError') {
+                throw new WeatherUpstreamError('Timeout ao consultar o Open-Meteo.', 504, 'WEATHER_TIMEOUT');
+            }
+            throw new WeatherUpstreamError('Falha ao consultar o Open-Meteo.', 502, 'WEATHER_UPSTREAM');
+        } finally {
+            clearTimeout(timeoutId);
+        }
+        if (!response.ok) {
+            throw new WeatherUpstreamError(`Open-Meteo respondeu com status ${response.status}.`, 502, 'WEATHER_UPSTREAM');
+        }
+        let payload;
+        try {
+            payload = await response.json();
+        } catch (_err) {
+            throw new WeatherUpstreamError('Resposta invalida do Open-Meteo (JSON malformado).', 502, 'WEATHER_UPSTREAM');
+        }
+        const list = Array.isArray(payload) ? payload : [payload];
+        if (list.length !== batch.length) {
+            throw new WeatherUpstreamError('Open-Meteo devolveu um numero de pontos diferente do pedido.', 502, 'WEATHER_UPSTREAM');
+        }
+        batch.forEach((cell, i) => {
+            const daily = list[i]?.daily || {};
+            const times = Array.isArray(daily.time) ? daily.time : [];
+            const values = Array.isArray(daily.precipitation_sum) ? daily.precipitation_sum : [];
+            out.push({
+                cellId: cell.cellId,
+                days: times.map((date, k) => {
+                    const v = values[k];
+                    return { date: String(date).slice(0, 10), mm: v === null || v === undefined || Number.isNaN(Number(v)) ? null : Number(v) };
+                }),
+            });
+        });
+    }
+    return out;
+}
+
 module.exports = {
     ARCHIVE_DELAY_DAYS,
     MAX_RANGE_DAYS,
     WeatherUpstreamError,
     buildUrl,
     fetchDailyWeather,
+    fetchRainCells,
     mapDays,
     parseIsoDate,
     resetWeatherCache,

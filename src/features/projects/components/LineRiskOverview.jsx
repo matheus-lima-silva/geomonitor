@@ -8,7 +8,8 @@ import L from 'leaflet';
 import { LayersControl, MapContainer, TileLayer, useMap } from 'react-leaflet';
 import AppIcon from '../../../components/AppIcon';
 import { Badge, Button, Card, EmptyState, Skeleton } from '../../../components/ui';
-import { listTowerRiskOverview } from '../services/towerEnvironmentService';
+import { listRainAlerts, listTowerRiskOverview } from '../services/towerEnvironmentService';
+import RainAlertsPanel from './RainAlertsPanel';
 import { FOUR_CLASSES, INDICATORS, classColor } from '../utils/environmentProfile';
 
 const CLASS_LABELS = INDICATORS.risco.classLabels;
@@ -85,8 +86,9 @@ function Legend() {
   );
 }
 
-export default function LineRiskOverview({ loader = listTowerRiskOverview }) {
+export default function LineRiskOverview({ loader = listTowerRiskOverview, rainLoader = listRainAlerts }) {
   const [state, setState] = useState({ status: 'loading', data: null });
+  const [rain, setRain] = useState(null);
   const [selected, setSelected] = useState('');
 
   useEffect(() => {
@@ -96,6 +98,15 @@ export default function LineRiskOverview({ loader = listTowerRiskOverview }) {
       .catch(() => { if (active) setState({ status: 'error', data: null }); });
     return () => { active = false; };
   }, [loader]);
+
+  // Chuva recente (Fase 8): opcional, falha so esconde o painel de alertas.
+  useEffect(() => {
+    let active = true;
+    rainLoader()
+      .then((data) => { if (active) setRain(data); })
+      .catch(() => { if (active) setRain(null); });
+    return () => { active = false; };
+  }, [rainLoader]);
 
   const data = state.data;
   const mapPoints = useMemo(() => pointsForMap(data?.points, selected), [data, selected]);
@@ -150,6 +161,7 @@ export default function LineRiskOverview({ loader = listTowerRiskOverview }) {
   return (
     <Card variant="nested" data-testid="line-risk-overview">
       {header}
+      <RainAlertsPanel rain={rain} selected={selected} onSelectProject={setSelected} />
       <div className="grid gap-4 xl:grid-cols-2">
         <div className="max-h-[420px] overflow-auto rounded-lg border border-slate-200">
           <table className="w-full text-xs" data-testid="line-risk-table">
