@@ -103,11 +103,24 @@ Recorte na area dos lotes (bbox dos empreendimentos + 5 km). Rasters em COG no M
 
 ## Fase 4 — Atributos por torre e por acesso
 
-**Status (2026-11-27)**: parte por torre feita em `feat/erosao-fase3-meio-fisico` — migracao `0033` (`tower_environment`), `scripts/computeTowerEnvironment.js` (raio 50 m, retomada), `GET /api/projects/:id/tower-environment`. ARAPCA (426 torres) calculada em ~3 min; carga de todas as 22.752 torres rodando em producao. Observacao: com relevo de 30 m a declividade e a do terreno em volta, nao a da parede da erosao (ARAPCA T104: 9,5 graus no DEM x 17,5 medidos em campo). Pendente: atributos ao longo dos acessos. Feito depois: solo/K/R (Fase 6) e a ilustracao "Meio fisico" no card do empreendimento (`ProjectEnvironmentModal`, dez/2026): mapa (topografico ou satelite), perfil, K/RUSLE/solapamento/declividade por torre, erosoes e resumo por solo.
+**Status (2026-11-27)**: parte por torre feita em `feat/erosao-fase3-meio-fisico` — migracao `0033` (`tower_environment`), `scripts/computeTowerEnvironment.js` (raio 50 m, retomada), `GET /api/projects/:id/tower-environment`. ARAPCA (426 torres) calculada em ~3 min; carga de todas as 22.752 torres rodando em producao. Observacao: com relevo de 30 m a declividade e a do terreno em volta, nao a da parede da erosao (ARAPCA T104: 9,5 graus no DEM x 17,5 medidos em campo). Pendente: atributos ao longo dos acessos. Feito depois: solo/K/R (Fase 6) e a ilustracao do meio fisico (secao 4b).
 
 - Tabela `tower_environment` (projeto + numero da torre + payload + fontes + data), calculada pelo worker num buffer de ~50 m da torre e ao longo dos trechos de terra/acesso: altitude, declividade media/maxima, orientacao, curvatura, LS, indice topografico de umidade, classe de solo, textura, K, R, uso atual e mudanca em 5 anos, distancia a drenagem, perfil de rampa do acesso.
 - API `GET /projects/:id/tower-environment` e `POST` de recalculo.
 - Aba "Meio fisico" no empreendimento.
+
+### 4b. Ilustracao do meio fisico ao longo da linha
+
+Pedido do usuario (dez/2026), depois da figura da erodibilidade da BFLCHP gerada fora do sistema: ver a mesma ilustracao de dentro do cadastro do empreendimento. E a vitrine das Fases 4 a 8: cada atributo, indice ou risco por torre que entra no plano aparece aqui.
+
+**Status (2026-12-03)**: feito no PR #82 — botao "Meio fisico" no card do empreendimento (com KML), modal `ProjectEnvironmentModal`:
+
+- Mapa com camadas Topografico e Satelite (Esri), linha colorida pelo indicador escolhido e erosoes cadastradas como marcadores.
+- Perfil ao longo da linha (`EnvironmentProfileChart`, SVG): elevacao com os trechos de solo ao fundo, barras do indicador por torre, faixas de solo, RUSLE e solapamento, erosoes como linhas tracejadas.
+- Indicadores: erodibilidade (K), RUSLE, solapamento de margem e declividade; legenda, cobertura dos dados e resumo por classe de solo (K mediano, declividade, % RUSLE alta, erosoes).
+- Fase 7 (PR #83): indicador "Risco de erosao (modelo)", o padrao quando ha risco calculado, e a lista "Torres prioritarias para vistoria" com os motivos (clique centraliza o mapa). A linha deixa de ligar torres a mais de 3 km (torre "0A" da ARAPCA).
+
+**Pendente**: exportar a ilustracao como imagem ou PDF (a figura original da BFLCHP era um PNG para relatorio; o modal hoje so mostra na tela); recorte por trecho (de/ate torre) para linhas longas; o risco dinamico da Fase 8 como indicador.
 
 ## Fase 5 — Sugestoes na ficha e seletor de torre
 
@@ -149,6 +162,8 @@ Nenhuma variante melhorou a AUC geral (diferencas de -0,01 a -0,03, IC95% cruzan
 - A = R . K . LS . C . P por torre, por vao e por acesso (C pelo uso MapBiomas; P = 1 de inicio).
 - Ranking e mapa de calor ao lado da criticidade V3, sem substitui-la.
 - Validacao contra as erosoes cadastradas (AUC).
+
+Ranking e mapa por linha: atendidos pela ilustracao do meio fisico (secao 4b), que colore a linha e o perfil por indicador. Falta a visao de todas as linhas no Dashboard.
 
 ## Fase 7 — Modelo estatistico
 
