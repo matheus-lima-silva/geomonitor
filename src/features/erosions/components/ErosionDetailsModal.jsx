@@ -31,8 +31,8 @@ import {
   Polygon,
   Polyline,
   Tooltip,
-  TileLayer,
 } from 'react-leaflet';
+import MapBaseLayers from '../../../components/map/MapBaseLayers';
 import { compareTowerNumbers, formatTowerLabel } from '../../projects/utils/kmlUtils';
 import {
   buildCriticalitySummaryFromErosion,
@@ -537,10 +537,7 @@ function ErosionDetailsModal({
                   preferCanvas
                   style={{ width: '100%', height: '100%' }}
                 >
-                  <TileLayer
-                    url="https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png"
-                    maxZoom={17}
-                  />
+                  <MapBaseLayers layers={['relevo']} />
                   {linePath.length >= 2 ? (
                     <Polyline positions={linePath} pathOptions={{ color: '#0f766e', weight: 3, opacity: 0.75, dashArray: '6 4' }} />
                   ) : null}

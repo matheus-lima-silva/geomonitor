@@ -413,7 +413,12 @@ Fase 8 do plano de erosao, dados do `GET /api/tower-risk/rain-alerts`. Somente l
 - **Ilustracao do meio fisico**: indicador "Risco dinamico (chuva)" (classes vistoriar, atencao, evento previsto, sem alerta; barra = maior chuva em 3 dias), so quando a linha tem chuva. A nota mostra a data da chuva, que tambem vai para o rodape da figura exportada.
 - **Cores**: as quatro classes novas em `CLASS_COLORS` (`utils/environmentProfile.js`), sem hex em classes Tailwind.
 
-## Follow-up suggestions
+## Mapas padronizados (dezembro/2026, Fase 9 do plano de erosao)
+
+- **`components/map/MapBaseLayers`**: catalogo unico de camadas de fundo (Satelite e Topografico da Esri, Relevo do OpenTopoMap, Mapa OSM) com nome, atribuicao e zoom nativo. Substitui os `LayersControl` montados a mao em 7 mapas: formulario e detalhe da erosao, acessos, meio fisico, risco de todas as linhas, mapa de calor do Dashboard e miniatura da foto (esta com uma camada so, sem seletor).
+- **`components/map/CooperativeWheelZoom`**: dentro de modais e paginas rolaveis a roda do mouse rola a pagina; Ctrl/Cmd + roda aproxima, com aviso sobre o mapa. Corrige o zoom involuntario ao rolar o formulario de erosao, os acessos e o meio fisico.
+- Pendencias da auditoria (ficha tecnica com 18 controles crus, `alert()` no planejador de rota, controles crus na revisao do KML, na lista de erosoes e no mapa de calor): ver a tabela da Fase 9 em `docs/plans/erosao-acessos-geodados.md`.
+
 
 - Add regression tests for the paginated trash modal (cover page boundaries, empty pages, filter + sort interaction). Existing tests cover `WorkspacesTab.lixeira` but not the modal's pagination edge cases.
 - Consider extracting the "status machine button" pattern from `DeliveryUploadModal` into a primitive, as similar step state flows exist in the KMZ import UI.

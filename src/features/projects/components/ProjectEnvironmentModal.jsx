@@ -1,7 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CircleMarker, LayersControl, MapContainer, Polyline, Popup, TileLayer, useMap,
+  CircleMarker,
+  MapContainer,
+  Polyline,
+  Popup,
+  useMap,
 } from 'react-leaflet';
+import MapBaseLayers from '../../../components/map/MapBaseLayers';
+import CooperativeWheelZoom from '../../../components/map/CooperativeWheelZoom';
 import AppIcon from '../../../components/AppIcon';
 import {
   Badge, Button, EmptyState, Modal, RangeSlider, Select, Skeleton,
@@ -259,24 +265,9 @@ export default function ProjectEnvironmentModal({ project, erosions = [], onClos
           ) : null}
 
           <div ref={mapBoxRef} className="h-80 w-full overflow-hidden rounded-xl border border-slate-200" data-testid="environment-map">
-            <MapContainer center={[rows[0].latitude, rows[0].longitude]} zoom={9} className="h-full w-full" scrollWheelZoom>
-              <LayersControl position="topright">
-                <LayersControl.BaseLayer checked name="Topográfico">
-                  <TileLayer
-                    attribution="Esri, HERE, Garmin, USGS, colaboradores do OpenStreetMap"
-                    url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}"
-                    maxZoom={18}
-                  />
-                </LayersControl.BaseLayer>
-                <LayersControl.BaseLayer name="Satélite">
-                  <TileLayer
-                    attribution="Imagens: Esri, Maxar, Earthstar Geographics"
-                    url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
-                    maxZoom={19}
-                    maxNativeZoom={18}
-                  />
-                </LayersControl.BaseLayer>
-              </LayersControl>
+            <MapContainer center={[rows[0].latitude, rows[0].longitude]} zoom={9} className="h-full w-full" scrollWheelZoom={false}>
+              <MapBaseLayers defaultLayer="topografico" />
+              <CooperativeWheelZoom />
               <FitToRows rows={rows} fitKey={`${projectId}:${from}-${to}`} />
               <FocusTower focus={focus} />
               {segmentPairs.map(([a, b]) => (

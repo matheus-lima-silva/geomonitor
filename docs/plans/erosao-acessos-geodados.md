@@ -211,6 +211,22 @@ Pedido do usuario (2026-11-27). Melhor momento: logo depois das Fases 1b e 2, qu
 - **Fluxos**: ordem das perguntas da ficha (bloco de trafegabilidade primeiro), mensagens de erro e estados vazios, desfazer em acoes destrutivas, consistencia de rotulos PT-BR.
 - **Saida**: lista priorizada de ajustes com prints antes/depois, entrada no `ui-audit-report.md` e PRs pequenos por tela.
 
+**Status (2026-12-04)**: auditoria feita (varredura das telas do plano contra `src/CLAUDE.md` + leitura dos mapas) e primeiro PR em `feat/frontend-revisao-mapas`. Lista priorizada:
+
+| # | Item | Tela / arquivo | Situacao |
+|---|---|---|---|
+| 1 | Camadas de fundo diferentes em cada mapa (7 mapas, 4 provedores, nomes variando: "Mapa padrao", "Mapa (OSM)", so Topografico + Satelite...) | todos os mapas | **feito**: `components/map/MapBaseLayers` com catalogo unico (Satelite, Topografico, Relevo, Mapa OSM), camada padrao por tela |
+| 2 | Rolar a pagina por cima do mapa dava zoom (formulario de erosao, acessos, meio fisico) | `ErosionFormModal`, `ProjectAccessesModal`, `ProjectEnvironmentModal` | **feito**: `components/map/CooperativeWheelZoom` (roda rola, Ctrl + roda aproxima, aviso sobre o mapa); tambem no Dashboard |
+| 3 | Desenho no mapa em canvas para muitos pontos | Dashboard (risco de todas as linhas) | **feito** na Fase 6 (`RiskPointsLayer`); o mapa de calor de erosoes ainda usa um `CircleMarker` por erosao (centenas, aceitavel) |
+| 4 | Ficha tecnica da erosao com 18 controles crus (`<select>`/`<input>` com classes copiadas) | `ErosionTechnicalFields.jsx` | pendente: trocar por `Select`/`Input`; e a tela de campo mais usada, PR proprio com os testes da ficha |
+| 5 | `alert()` no planejador de rota | `RoutePlannerModal.jsx` (2) | pendente: trocar por `useToast` |
+| 6 | Controles crus na revisao do KML (3) e na lista de erosoes (botao "Nova erosao", filtros) | `KmlReviewModal.jsx`, `ErosionsView.jsx` | pendente: `Button`/`Input`/`Checkbox` |
+| 7 | Botao cru "Expandir mapa" no mapa de calor | `DashboardView.jsx` | pendente: `Button` outline sm |
+| 8 | Uso em campo (celular/tablet, sol, conexao fraca) | ficha e acessos | pendente: precisa de teste em aparelho; o `RangeSlider` e as tabelas novas ja quebram em coluna abaixo de `xl` |
+| 9 | Listas grandes (KMZ ~1.300 linhas, ~1.400 torres) | revisao do KML, acessos | pendente: medir antes de virtualizar |
+
+Sem ocorrencias de hex em classes, import direto de `lucide-react` nem `window.confirm` nas telas do plano. A miniatura de localizacao da foto (`PhotoLocationMiniMap`) fica so com o OSM e sem seletor, de proposito.
+
 ## Decisoes em aberto
 
 - Como servir rasters no mapa (tiles pre-gerados ou servidor de tiles tipo TiTiler).

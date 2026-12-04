@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import L from 'leaflet';
-import { MapContainer, Marker, Polyline, TileLayer, useMap } from 'react-leaflet';
+import { MapContainer, Marker, Polyline, useMap } from 'react-leaflet';
+import MapBaseLayers from '../../../components/map/MapBaseLayers';
 import AppIcon from '../../../components/AppIcon';
 import { formatTowerLabel } from '../../projects/utils/kmlUtils';
 import { formatPhotoDistanceLabel } from '../utils/reportUtils';
@@ -82,7 +83,7 @@ export default function PhotoLocationMiniMap({
           style={{ height: '100%', width: '100%' }}
         >
           <FitPhotoBounds points={points} />
-          <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+          <MapBaseLayers layers={['osm']} />
           {towerPoint && <Marker position={towerPoint} icon={TOWER_DIV_ICON} />}
           {photoPoint && <Marker position={photoPoint} icon={PHOTO_DIV_ICON} />}
           {towerPoint && photoPoint && (

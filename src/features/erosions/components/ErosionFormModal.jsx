@@ -10,15 +10,15 @@ import {
 } from '../models/erosionPhotosModel';
 import {
   CircleMarker,
-  LayersControl,
   MapContainer,
   Polygon,
   Polyline,
   Popup,
-  TileLayer,
   Tooltip,
   useMapEvents,
 } from 'react-leaflet';
+import MapBaseLayers from '../../../components/map/MapBaseLayers';
+import CooperativeWheelZoom from '../../../components/map/CooperativeWheelZoom';
 import { compareTowerNumbers, formatTowerLabel } from '../../projects/utils/kmlUtils';
 import {
   hasValidDecimalCoordinates,
@@ -843,14 +843,14 @@ function ErosionFormModal({
             {showInteractiveMap ? (
               <div className="rounded-xl border border-slate-200 overflow-hidden mb-4">
                 <div className="px-3 py-2 bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
-                  Clique no mapa para definir latitude/longitude. Troque a camada (satélite, relevo, mapa) no canto superior direito.
+                  Clique no mapa para definir latitude/longitude. Ctrl + roda do mouse aproxima; troque a camada (satélite, topográfico, relevo, mapa) no canto superior direito.
                 </div>
                 <div style={{ width: '100%', height: 320 }}>
                   <MapContainer
                     center={mapCenter}
                     zoom={mapZoom}
                     maxZoom={19}
-                    scrollWheelZoom
+                    scrollWheelZoom={false}
                     style={{ width: '100%', height: '100%' }}
                   >
                     <ErosionMapViewport
@@ -861,32 +861,8 @@ function ErosionFormModal({
                       focusKey={geometryFocusKey}
                       focusBounds={erosionGeometryBounds}
                     />
-                    <LayersControl position="topright">
-                      <LayersControl.BaseLayer checked name="Satélite">
-                        <TileLayer
-                          attribution="Imagens: Esri, Maxar, Earthstar Geographics"
-                          url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
-                          maxZoom={19}
-                          maxNativeZoom={18}
-                        />
-                      </LayersControl.BaseLayer>
-                      <LayersControl.BaseLayer name="Relevo">
-                        <TileLayer
-                          attribution="Map data: OpenStreetMap contributors | Style: OpenTopoMap"
-                          url="https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png"
-                          maxZoom={19}
-                          maxNativeZoom={17}
-                        />
-                      </LayersControl.BaseLayer>
-                      <LayersControl.BaseLayer name="Mapa (OSM)">
-                        <TileLayer
-                          attribution="&copy; OpenStreetMap contributors"
-                          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                          maxZoom={19}
-                          maxNativeZoom={19}
-                        />
-                      </LayersControl.BaseLayer>
-                    </LayersControl>
+                    <MapBaseLayers defaultLayer="satelite" />
+                    <CooperativeWheelZoom />
                     {towerAccesses.flatMap((access) => (Array.isArray(access.segments) ? access.segments : []).map((segment, index) => (
                       <Polyline
                         // eslint-disable-next-line react/no-array-index-key

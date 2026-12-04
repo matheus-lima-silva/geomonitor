@@ -354,14 +354,14 @@ describe('DashboardView monitoring top notice', () => {
     expect(container.textContent).toContain('Erosions View');
   });
 
-  it('shows default and relief base layers in the dashboard map', async () => {
+  it('shows the standard base layers in the dashboard map', async () => {
     await act(async () => {
       root.render(<DashboardView />);
       await Promise.resolve();
     });
 
-    expect(container.querySelector('[data-layer-name="Mapa padrão"]')).toBeTruthy();
-    expect(container.querySelector('[data-layer-name="Relevo"]')).toBeTruthy();
+    const names = [...container.querySelectorAll('[data-layer-name]')].map((el) => el.getAttribute('data-layer-name'));
+    expect(names).toEqual(['Satélite', 'Topográfico', 'Relevo', 'Mapa (OSM)']);
   });
 
   it('expands and collapses the heatmap card and invalidates map size', async () => {
