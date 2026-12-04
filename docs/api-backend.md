@@ -76,6 +76,14 @@ Sucesso (padrao HATEOAS):
 }
 ```
 
+Regras do contrato (`backend/utils/hateoas.js`):
+
+- **Todo link anunciado aponta para uma rota que existe, com o metodo certo.** Recurso sem `GET` por id nao anuncia `self` (`allowSelf: false`, ex.: alertas, snippets SQL, profissoes, membros, signatarios) ou aponta o `self` para a representacao legivel (`selfPath`, ex.: midia -> `/media/:id/access-url`, anexo de LO -> `/download`). Sem listagem, sem `collection` (`collectionPath: false`, ex.: midia, clima, relatorios). Em listas paginadas, `mapItem` troca o CRUD padrao por item.
+- **Sub-recursos e transicoes viram links do recurso pai**: empreendimento (`reportDefaults`, `photos`, `archivedPhotos`, `exportPhotos`, `dossiers`, `createDossier`, `accesses`, `previewAccesses`, `createAccesses`, `towerEnvironment`), licenca (`conditions`, `createCondition`, `replaceConditions`, `attachments`, `uploadAttachment`), workspace (`photos`, `trashedPhotos`, `emptyTrash`, `archiveAllTrash`, `archiveTrashOlderThan`, `import`, `organizePhotos`, `reorderPhotos`, `manualOrderPhotos`, `cropFooterBatch`, `requestKmz`, `members` e `trash`/`restore` conforme `deletedAt`) e foto de workspace (`trash` quando ativa; `restore`/`archive`/`delete` na lixeira; `unarchiveToTrash` arquivada; `cropFooter`/`cropFooterUndo`).
+- Respostas de acao (POST sem recurso proprio, ex.: lote de corte, logout, preflight) trazem os links do que o cliente pode fazer em seguida.
+- O save do `crudFactory` descarta `_links` vindos no corpo (nao grava links no banco).
+- Gate: `backend/__tests__/integration/hateoasContract.test.js` monta a tabela de rotas dos routers reais (`__tests__/helpers/routeTable.js`) e falha se algum link nao bater com rota + metodo.
+
 Erro:
 
 ```json
@@ -544,6 +552,7 @@ Tabela: `report_photos` com campos `deleted_at` (lixeira) e `archived_at` (arqui
 |---|---|---|---|
 | GET | `/api/report-workspaces/:id/photos` | `requireWorkspaceRead` | Lista fotos ativas |
 | GET | `/api/report-workspaces/:id/photos/trash` | `requireWorkspaceRead` | Lista fotos na lixeira |
+| GET | `/api/report-workspaces/:id/photos/:photoId` | `requireWorkspaceRead` | Busca uma foto do workspace (alvo do `_links.self`); 404 se a foto for de outro workspace |
 | PUT | `/api/report-workspaces/:id/photos/:photoId` | `requireWorkspaceWrite` | Atualiza metadata (curadoria) |
 | POST | `/api/report-workspaces/:id/photos/:photoId/crop-footer` | `requireWorkspaceWrite` | Corta o rodape da marca d'agua da foto (body `{ data: { pixels: 1..400 } }` ou `{ percent: 0..0.4 }`); guarda backup do original no bucket (`<storage_key>.orig-<ts>`), atualiza sha/size do `media_asset` e registra em `payload.cropHistory[]`. Devolve a foto com `_links.cropFooterUndo`. 422 `CROP_FAILED` se a faixa cobrir a imagem |
 | POST | `/api/report-workspaces/:id/photos/:photoId/crop-footer/undo` | `requireWorkspaceWrite` | Desfaz o ultimo corte: restaura o original do backup, remove a entrada do historico e apaga o backup. 409 `NO_CROP_HISTORY` / `BACKUP_UNAVAILABLE` (tambem quando a retencao ja apagou o backup) |

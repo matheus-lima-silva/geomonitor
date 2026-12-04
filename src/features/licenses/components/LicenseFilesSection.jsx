@@ -123,7 +123,9 @@ function SlotCard({
   );
 }
 
-function LicenseFilesSection({ licenseId, showToast }) {
+function LicenseFilesSection({ licenseId, license = null, showToast }) {
+  // Com a licenca em maos (detalhe), a listagem segue `_links.attachments`.
+  const licenseRef = license?.id === licenseId ? license : licenseId;
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState('');
@@ -137,12 +139,12 @@ function LicenseFilesSection({ licenseId, showToast }) {
       return undefined;
     }
     setLoading(true);
-    listAttachments(licenseId)
+    listAttachments(licenseRef)
       .then((list) => { if (!cancelled) setItems(list); })
       .catch((err) => { if (!cancelled) showToast?.(err?.message || 'Erro ao listar anexos.', 'error'); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [licenseId, hasLicenseId, showToast]);
+  }, [licenseId, licenseRef, hasLicenseId, showToast]);
 
   const entryBySlot = useMemo(() => {
     const map = {};
@@ -184,7 +186,7 @@ function LicenseFilesSection({ licenseId, showToast }) {
   const handleDelete = useCallback(async (slot) => {
     setUploading(slot);
     try {
-      await deleteAttachment(licenseId, slot);
+      await deleteAttachment(licenseId, items.find((x) => x.slot === slot) || slot);
       setItems((prev) => prev.filter((x) => x.slot !== slot));
       showToast?.('Anexo removido.', 'success');
     } catch (err) {
@@ -192,7 +194,7 @@ function LicenseFilesSection({ licenseId, showToast }) {
     } finally {
       setUploading('');
     }
-  }, [licenseId, showToast]);
+  }, [items, licenseId, showToast]);
 
   return (
     <div className="mt-4 bg-slate-50 border border-slate-200 rounded-lg p-4">

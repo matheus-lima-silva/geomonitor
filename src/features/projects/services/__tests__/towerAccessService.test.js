@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../../../utils/apiClient', () => ({ fetchWithHateoas: vi.fn() }));
+vi.mock('../../../../utils/apiClient', async (importOriginal) => ({ ...(await importOriginal()), fetchWithHateoas: vi.fn() }));
 vi.mock('../../../../utils/serviceFactory', () => ({ API_BASE_URL: 'http://api' }));
 
 import { fetchWithHateoas } from '../../../../utils/apiClient';

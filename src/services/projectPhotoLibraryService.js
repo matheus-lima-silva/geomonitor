@@ -1,4 +1,5 @@
 import { API_BASE_URL, getAuthToken } from '../utils/serviceFactory';
+import { resolveLink, resourceId } from '../utils/apiClient';
 
 function buildQueryString(filters = {}) {
   const params = new URLSearchParams();
@@ -40,17 +41,22 @@ function parseContentDispositionFileName(headerValue = '') {
   return plainMatch?.[1] ? plainMatch[1].trim() : '';
 }
 
-export async function listProjectPhotos(projectId, filters = {}) {
+function projectHref(project, suffix) {
+  return `${API_BASE_URL}/projects/${encodeURIComponent(resourceId(project))}${suffix}`;
+}
+
+// `project` aceita o empreendimento (com `_links`) ou so o id.
+export async function listProjectPhotos(project, filters = {}) {
   const query = buildQueryString(filters);
-  const result = await requestProject(`${API_BASE_URL}/projects/${encodeURIComponent(projectId)}/photos${query}`, {
-    method: 'GET',
-  });
+  const link = resolveLink(project, 'photos', projectHref(project, '/photos'), 'GET', API_BASE_URL);
+  const result = await requestProject(`${link.href}${query}`, { method: link.method });
   return Array.isArray(result?.data) ? result.data : [];
 }
 
-export async function requestProjectPhotoExport(projectId, payload, meta = {}) {
-  return requestProject(`${API_BASE_URL}/projects/${encodeURIComponent(projectId)}/photos/export`, {
-    method: 'POST',
+export async function requestProjectPhotoExport(project, payload, meta = {}) {
+  const link = resolveLink(project, 'exportPhotos', projectHref(project, '/photos/export'), 'POST', API_BASE_URL);
+  return requestProject(link.href, {
+    method: link.method,
     body: JSON.stringify({ data: payload, meta }),
   });
 }

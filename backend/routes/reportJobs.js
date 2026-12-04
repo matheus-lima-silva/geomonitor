@@ -21,11 +21,13 @@ function createJobResponse(req, job) {
         `report-jobs/${jobId}`,
         {
             collectionPath: 'report-jobs',
+            allowUpdate: false,
             allowDelete: false,
             extraLinks: {
                 complete: { href: `${resolveApiBaseUrl(req)}/report-jobs/${jobId}/complete`, method: 'PUT' },
                 fail: { href: `${resolveApiBaseUrl(req)}/report-jobs/${jobId}/fail`, method: 'PUT' },
                 context: { href: `${resolveApiBaseUrl(req)}/report-jobs/${jobId}/context`, method: 'GET' },
+                progress: { href: `${resolveApiBaseUrl(req)}/report-jobs/${jobId}/progress`, method: 'PUT' },
             },
         },
     );
@@ -63,9 +65,14 @@ router.get('/:id', verifyToken, requireActiveUser, async (req, res) => {
 router.get('/:id/context', requireEditorOrWorker, async (req, res) => {
     try {
         const context = await buildReportJobContext(req.params.id);
+        const jobId = encodeURIComponent(normalizeText(req.params.id));
         return res.status(200).json({
             status: 'success',
             data: context,
+            _links: {
+                self: { href: `${resolveApiBaseUrl(req)}/report-jobs/${jobId}/context`, method: 'GET' },
+                job: { href: `${resolveApiBaseUrl(req)}/report-jobs/${jobId}`, method: 'GET' },
+            },
         });
     } catch (error) {
         const statusCode = Number.isFinite(Number(error.statusCode)) ? Number(error.statusCode) : 500;
@@ -184,7 +191,17 @@ router.put('/:id/progress', requireEditorOrWorker, async (req, res) => {
         if (!job) {
             return res.status(404).json({ status: 'error', message: 'Job nao encontrado' });
         }
-        return res.status(200).json({ status: 'success', data: { id: normalizeText(job.id) } });
+        const jobId = encodeURIComponent(normalizeText(job.id));
+        return res.status(200).json({
+            status: 'success',
+            data: {
+                id: normalizeText(job.id),
+                _links: {
+                    self: { href: `${resolveApiBaseUrl(req)}/report-jobs/${jobId}/progress`, method: 'PUT' },
+                    job: { href: `${resolveApiBaseUrl(req)}/report-jobs/${jobId}`, method: 'GET' },
+                },
+            },
+        });
     } catch (error) {
         console.error('[report-jobs API] Error PUT /:id/progress:', error);
         return res.status(500).json({ status: 'error', message: 'Erro ao atualizar progresso do job' });

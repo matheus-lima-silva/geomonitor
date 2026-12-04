@@ -159,10 +159,10 @@ export default function LicenseDetailView({
         <div>
           {tab === 'resumo' && <ResumoTab license={license} projectsById={projectsById} />}
           {tab === 'condicionantes' && (
-            <LicenseConditionsSection licenseId={license.id} showToast={showToast} />
+            <LicenseConditionsSection licenseId={license.id} license={license} showToast={showToast} />
           )}
           {tab === 'documentos' && (
-            <LicenseFilesSection licenseId={license.id} showToast={showToast} />
+            <LicenseFilesSection licenseId={license.id} license={license} showToast={showToast} />
           )}
           {tab === 'historico' && <HistoricoTab license={license} />}
         </div>

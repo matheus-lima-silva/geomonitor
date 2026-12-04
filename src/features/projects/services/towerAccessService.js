@@ -1,15 +1,17 @@
 // Acessos por torre do empreendimento (Fase 1b). A colecao e descoberta pelo
 // projeto; previa, gravacao, edicao e remocao seguem os _links devolvidos.
 import { API_BASE_URL } from '../../../utils/serviceFactory';
-import { fetchWithHateoas } from '../../../utils/apiClient';
+import { fetchWithHateoas, resolveLink, resourceId } from '../../../utils/apiClient';
 
-export function accessesCollectionLink(projectId) {
-  return { href: `${API_BASE_URL}/projects/${encodeURIComponent(projectId)}/accesses`, method: 'GET' };
+// `project` aceita o empreendimento (com `_links.accesses`) ou so o id.
+export function accessesCollectionLink(project) {
+  const fallback = `${API_BASE_URL}/projects/${encodeURIComponent(resourceId(project))}/accesses`;
+  return resolveLink(project, 'accesses', fallback, 'GET', API_BASE_URL);
 }
 
 /** @returns {{ items: Array, links: object }} */
-export async function listTowerAccesses(projectId) {
-  const result = await fetchWithHateoas(accessesCollectionLink(projectId));
+export async function listTowerAccesses(project) {
+  const result = await fetchWithHateoas(accessesCollectionLink(project));
   return {
     items: Array.isArray(result?.data) ? result.data : [],
     links: result?._links || {},

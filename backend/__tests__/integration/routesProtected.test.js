@@ -184,7 +184,7 @@ describe('POST /api/profissoes', () => {
 
         expect(res.status).toBe(201);
         expect(res.body.data._links).toBeDefined();
-        expect(res.body.data._links.self.href).toContain('profissoes/ENG-CIVIL');
+        expect(res.body.data._links.delete.href).toContain('profissoes/ENG-CIVIL');
     });
 
     it('rejeita id vazio com 400', async () => {

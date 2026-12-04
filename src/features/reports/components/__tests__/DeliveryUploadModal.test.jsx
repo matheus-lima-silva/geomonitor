@@ -98,7 +98,7 @@ describe('DeliveryUploadModal', () => {
     expect(uploadMediaBinary).toHaveBeenCalled();
     expect(computeFileSha256).toHaveBeenCalledWith(file);
     expect(attachDeliveredMedia).toHaveBeenCalledWith(
-      'RA-1',
+      expect.objectContaining({ id: 'RA-1' }),
       expect.objectContaining({ mediaId: 'MED-FINAL', sha256: 'abc123' }),
       { updatedBy: 'user@test' },
     );

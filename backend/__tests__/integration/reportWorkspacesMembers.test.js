@@ -311,9 +311,10 @@ describe('HATEOAS dos endpoints de membros', () => {
         expect(res.body._links.workspace.href).toMatch(/\/report-workspaces\/RW-1$/);
         // owner local -> pode adicionar -> link `add` presente
         expect(res.body._links.add).toBeDefined();
-        // cada membro tem self + delete (requester e owner)
+        // cada membro tem delete (requester e owner); nao ha GET por membro, entao sem self
         res.body.data.forEach((member) => {
-            expect(member._links.self.href).toMatch(/\/members\/.+$/);
+            expect(member._links.self).toBeUndefined();
+            expect(member._links.delete.href).toMatch(/\/members\/.+$/);
             expect(member._links.delete).toBeDefined();
             expect(member._links.workspace).toBeDefined();
         });
@@ -342,7 +343,7 @@ describe('HATEOAS dos endpoints de membros', () => {
             .send({ userId: 'target_user', role: 'editor' });
 
         expect(res.status).toBe(201);
-        expect(res.body.data._links.self.href).toMatch(/\/members\/target_user$/);
+        expect(res.body.data._links.delete.href).toMatch(/\/members\/target_user$/);
         expect(res.body.data._links.workspace).toBeDefined();
     });
 });

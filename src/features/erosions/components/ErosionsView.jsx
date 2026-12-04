@@ -984,7 +984,7 @@ function ErosionsView({
       let mediaId = null;
       for (let i = 0; i < maxAttempts; i++) {
         await new Promise((r) => setTimeout(r, 5000));
-        const status = await getReportJobStatus(jobId);
+        const status = await getReportJobStatus(jobData);
         const execStatus = String(status?.statusExecucao || '').toLowerCase();
         if (execStatus === 'completed' || execStatus === 'complete') {
           mediaId = status?.outputDocxMediaId;

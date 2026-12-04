@@ -50,11 +50,36 @@ function rewriteHateoasHref(href, preferredBaseUrl) {
 
         targetUrl.protocol = preferredUrl.protocol;
         targetUrl.host = preferredUrl.host;
+        // Atribuir `host` sem porta nao zera a porta antiga (ex.: :8080 do
+        // backend interno vazaria para https://dominio:8080).
+        targetUrl.port = preferredUrl.port;
 
         return targetUrl.toString();
     } catch {
         return rawHref;
     }
+}
+
+/**
+ * Link HATEOAS `rel` de um recurso, com o href reescrito para a base preferida.
+ * Sem o link (o chamador so tem o id, ou a resposta e anterior ao link), cai no
+ * href montado pelo chamador: a regra e preferir o que o servidor anuncia.
+ */
+export function resolveLink(resource, rel, fallbackHref, fallbackMethod = 'GET', preferredBaseUrl = '') {
+    const link = resource && typeof resource === 'object' ? resource._links?.[rel] : null;
+    if (link?.href) {
+        return {
+            href: rewriteHateoasHref(link.href, preferredBaseUrl),
+            method: link.method || fallbackMethod,
+        };
+    }
+    return { href: fallbackHref, method: fallbackMethod };
+}
+
+/** Id de um argumento que pode ser o recurso (com `_links`) ou o proprio id. */
+export function resourceId(resourceOrId) {
+    if (resourceOrId && typeof resourceOrId === 'object') return resourceOrId.id;
+    return resourceOrId;
 }
 
 export async function fetchWithHateoas(hateoasLink, body = null, preferredBaseUrl = '') {

@@ -136,7 +136,7 @@ describe('POST /api/admin/sql/snippets', () => {
         expect(res.body.data.id).toBeDefined();
         expect(res.body.data.name).toBe('Torres por linha');
         expect(res.body.data.createdBy).toBe('admin@test.local');
-        expect(res.body.data._links.self.href).toContain('admin/sql/snippets/');
+        expect(res.body.data._links.update.href).toContain('admin/sql/snippets/');
     });
 
     it('retorna 409 SNIPPET_NAME_CONFLICT em nome duplicado (case-insensitive)', async () => {
@@ -188,7 +188,7 @@ describe('GET /api/admin/sql/snippets', () => {
         expect(res.body.data).toHaveLength(2);
         expect(res.body.data[0].name).toBe('Alpha');
         expect(res.body.data[1].name).toBe('Zebra');
-        expect(res.body.data[0]._links.self.href).toContain('admin/sql/snippets/');
+        expect(res.body.data[0]._links.update.href).toContain('admin/sql/snippets/');
     });
 });
 

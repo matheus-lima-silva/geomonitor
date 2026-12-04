@@ -1,4 +1,5 @@
 import { API_BASE_URL, getAuthToken } from '../utils/serviceFactory';
+import { resolveLink, resourceId } from '../utils/apiClient';
 
 async function requestAdmin(url, options = {}) {
   const token = await getAuthToken();
@@ -36,17 +37,19 @@ export async function createSignatarioForUser(userId, payload) {
   return result?.data || null;
 }
 
-export async function updateSignatarioForUser(userId, sigId, payload) {
-  const result = await requestAdmin(
-    `${API_BASE_URL}/users/${encodeURIComponent(userId)}/signatarios/${encodeURIComponent(sigId)}`,
-    { method: 'PUT', body: JSON.stringify(payload) },
-  );
+// `signatory` aceita o signatario listado (com `_links`) ou so o id.
+function signatoryLink(userId, signatory, rel, method) {
+  const fallback = `${API_BASE_URL}/users/${encodeURIComponent(userId)}/signatarios/${encodeURIComponent(resourceId(signatory))}`;
+  return resolveLink(signatory, rel, fallback, method, API_BASE_URL);
+}
+
+export async function updateSignatarioForUser(userId, signatory, payload) {
+  const link = signatoryLink(userId, signatory, 'update', 'PUT');
+  const result = await requestAdmin(link.href, { method: link.method, body: JSON.stringify(payload) });
   return result?.data || null;
 }
 
-export async function deleteSignatarioForUser(userId, sigId) {
-  await requestAdmin(
-    `${API_BASE_URL}/users/${encodeURIComponent(userId)}/signatarios/${encodeURIComponent(sigId)}`,
-    { method: 'DELETE' },
-  );
+export async function deleteSignatarioForUser(userId, signatory) {
+  const link = signatoryLink(userId, signatory, 'delete', 'DELETE');
+  await requestAdmin(link.href, { method: link.method });
 }

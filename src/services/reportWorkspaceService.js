@@ -1,5 +1,6 @@
 import { createCrudService } from '../utils/serviceFactory';
 import { API_BASE_URL, getAuthToken } from '../utils/serviceFactory';
+import { resolveLink, resourceId } from '../utils/apiClient';
 
 const service = createCrudService({
   resourcePath: 'report-workspaces',
@@ -40,180 +41,135 @@ async function requestWorkspace(url, options = {}) {
   return response.json();
 }
 
-export async function trashReportWorkspace(workspaceId) {
-  return requestWorkspace(`${API_BASE_URL}/report-workspaces/${encodeURIComponent(workspaceId)}/trash`, {
-    method: 'POST',
-    body: JSON.stringify({}),
-  });
+// URLs de fallback: so usadas quando o chamador passa o id em vez do recurso
+// (ou o recurso veio sem o link). Com o recurso em maos, vale o `_links`.
+function workspaceHref(workspace, suffix = '') {
+  return `${API_BASE_URL}/report-workspaces/${encodeURIComponent(resourceId(workspace))}${suffix}`;
 }
 
-export async function restoreReportWorkspace(workspaceId) {
-  return requestWorkspace(`${API_BASE_URL}/report-workspaces/${encodeURIComponent(workspaceId)}/restore`, {
-    method: 'POST',
-    body: JSON.stringify({}),
-  });
+function photoHref(workspace, photo, suffix = '') {
+  return workspaceHref(workspace, `/photos/${encodeURIComponent(resourceId(photo))}${suffix}`);
 }
 
-export async function deleteReportWorkspace(workspaceId) {
-  return requestWorkspace(`${API_BASE_URL}/report-workspaces/${encodeURIComponent(workspaceId)}`, {
-    method: 'DELETE',
-  });
+function requestLink(resource, rel, fallbackHref, fallbackMethod, body) {
+  const link = resolveLink(resource, rel, fallbackHref, fallbackMethod, API_BASE_URL);
+  const options = { method: link.method };
+  if (body !== undefined) options.body = JSON.stringify(body);
+  return requestWorkspace(link.href, options);
 }
 
-export async function importReportWorkspace(workspaceId, payload, meta = {}) {
-  return requestWorkspace(`${API_BASE_URL}/report-workspaces/${encodeURIComponent(workspaceId)}/import`, {
-    method: 'POST',
-    body: JSON.stringify({ data: payload, meta }),
-  });
-}
-
-export async function listReportWorkspacePhotos(workspaceId) {
-  const result = await requestWorkspace(`${API_BASE_URL}/report-workspaces/${encodeURIComponent(workspaceId)}/photos`, {
-    method: 'GET',
-  });
+function listData(result) {
   return Array.isArray(result?.data) ? result.data : [];
 }
 
-export async function saveReportWorkspacePhoto(workspaceId, photoId, payload, meta = {}) {
-  return requestWorkspace(`${API_BASE_URL}/report-workspaces/${encodeURIComponent(workspaceId)}/photos/${encodeURIComponent(photoId)}`, {
-    method: 'PUT',
-    body: JSON.stringify({ data: { ...payload, id: photoId }, meta }),
+// Os parametros `workspace`/`photo`/`project` aceitam o recurso (com `_links`)
+// ou so o id.
+export async function trashReportWorkspace(workspace) {
+  return requestLink(workspace, 'trash', workspaceHref(workspace, '/trash'), 'POST', {});
+}
+
+export async function restoreReportWorkspace(workspace) {
+  return requestLink(workspace, 'restore', workspaceHref(workspace, '/restore'), 'POST', {});
+}
+
+export async function deleteReportWorkspace(workspace) {
+  return requestLink(workspace, 'delete', workspaceHref(workspace), 'DELETE');
+}
+
+export async function importReportWorkspace(workspace, payload, meta = {}) {
+  return requestLink(workspace, 'import', workspaceHref(workspace, '/import'), 'POST', { data: payload, meta });
+}
+
+export async function listReportWorkspacePhotos(workspace) {
+  return listData(await requestLink(workspace, 'photos', workspaceHref(workspace, '/photos'), 'GET'));
+}
+
+export async function saveReportWorkspacePhoto(workspace, photo, payload, meta = {}) {
+  return requestLink(photo, 'update', photoHref(workspace, photo), 'PUT', {
+    data: { ...payload, id: resourceId(photo) },
+    meta,
   });
 }
 
-export async function deleteReportWorkspacePhoto(workspaceId, photoId) {
-  return requestWorkspace(`${API_BASE_URL}/report-workspaces/${encodeURIComponent(workspaceId)}/photos/${encodeURIComponent(photoId)}`, {
-    method: 'DELETE',
-  });
+export async function deleteReportWorkspacePhoto(workspace, photo) {
+  return requestLink(photo, 'delete', photoHref(workspace, photo), 'DELETE');
 }
 
-export async function trashWorkspacePhoto(workspaceId, photoId) {
-  return requestWorkspace(`${API_BASE_URL}/report-workspaces/${encodeURIComponent(workspaceId)}/photos/${encodeURIComponent(photoId)}/trash`, {
-    method: 'POST',
-    body: JSON.stringify({}),
-  });
+export async function trashWorkspacePhoto(workspace, photo) {
+  return requestLink(photo, 'trash', photoHref(workspace, photo, '/trash'), 'POST', {});
 }
 
 // Corte do rodape da marca d'agua (lightbox). `band` = { pixels } ou { percent }.
-export async function cropWorkspacePhotoFooter(workspaceId, photoId, band = {}, meta = {}) {
-  return requestWorkspace(`${API_BASE_URL}/report-workspaces/${encodeURIComponent(workspaceId)}/photos/${encodeURIComponent(photoId)}/crop-footer`, {
-    method: 'POST',
-    body: JSON.stringify({ data: band, meta }),
-  });
+export async function cropWorkspacePhotoFooter(workspace, photo, band = {}, meta = {}) {
+  return requestLink(photo, 'cropFooter', photoHref(workspace, photo, '/crop-footer'), 'POST', { data: band, meta });
 }
 
 // Corte do rodape em lote (ex.: todas as fotos de uma torre). `skipCropped`
 // (padrao true no backend) pula fotos que ja tem cropHistory.
-export async function cropWorkspacePhotoFooterBatch(workspaceId, { photoIds = [], pixels, percent, skipCropped } = {}, meta = {}) {
+export async function cropWorkspacePhotoFooterBatch(workspace, { photoIds = [], pixels, percent, skipCropped } = {}, meta = {}) {
   const data = { photoIds: (Array.isArray(photoIds) ? photoIds : []).map((id) => String(id || '').trim()).filter(Boolean) };
   if (pixels !== undefined) data.pixels = pixels;
   if (percent !== undefined) data.percent = percent;
   if (skipCropped !== undefined) data.skipCropped = Boolean(skipCropped);
-  return requestWorkspace(`${API_BASE_URL}/report-workspaces/${encodeURIComponent(workspaceId)}/photos/crop-footer-batch`, {
+  return requestLink(workspace, 'cropFooterBatch', workspaceHref(workspace, '/photos/crop-footer-batch'), 'POST', { data, meta });
+}
+
+export async function undoWorkspacePhotoFooterCrop(workspace, photo, meta = {}) {
+  return requestLink(photo, 'cropFooterUndo', photoHref(workspace, photo, '/crop-footer/undo'), 'POST', { meta });
+}
+
+export async function restoreWorkspacePhoto(workspace, photo) {
+  return requestLink(photo, 'restore', photoHref(workspace, photo, '/restore'), 'POST', {});
+}
+
+export async function listTrashedWorkspacePhotos(workspace) {
+  return listData(await requestLink(workspace, 'trashedPhotos', workspaceHref(workspace, '/photos/trash'), 'GET'));
+}
+
+export async function emptyWorkspacePhotoTrash(workspace) {
+  return requestLink(workspace, 'emptyTrash', workspaceHref(workspace, '/photos/trash'), 'DELETE');
+}
+
+export async function archiveTrashedPhoto(workspace, photo) {
+  return requestLink(photo, 'archive', photoHref(workspace, photo, '/archive'), 'POST', {});
+}
+
+export async function archiveTrashedPhotosOlderThan(workspace, days) {
+  return requestLink(workspace, 'archiveTrashOlderThan', workspaceHref(workspace, '/photos/archive-trash-older-than'), 'POST', { data: { days } });
+}
+
+export async function archiveAllTrashedPhotos(workspace) {
+  return requestLink(workspace, 'archiveAllTrash', workspaceHref(workspace, '/photos/archive-all-trash'), 'POST', {});
+}
+
+export async function unarchivePhotoToTrash(workspace, photo) {
+  return requestLink(photo, 'unarchiveToTrash', photoHref(workspace, photo, '/unarchive-to-trash'), 'POST', {});
+}
+
+export async function listArchivedProjectPhotos(project) {
+  const fallback = `${API_BASE_URL}/projects/${encodeURIComponent(resourceId(project))}/archived-photos`;
+  return listData(await requestLink(project, 'archivedPhotos', fallback, 'GET'));
+}
+
+export async function reorderWorkspacePhotos(workspace, photoSortMode, meta = {}) {
+  return requestLink(workspace, 'reorderPhotos', workspaceHref(workspace, '/photos/reorder'), 'POST', { data: { photoSortMode }, meta });
+}
+
+export async function reorderWorkspacePhotosManual(workspace, photoIds, meta = {}) {
+  return requestLink(workspace, 'manualOrderPhotos', workspaceHref(workspace, '/photos/manual-order'), 'POST', { data: { photoIds }, meta });
+}
+
+export async function processWorkspaceKmz(workspace, data, meta = {}) {
+  return requestWorkspace(workspaceHref(workspace, '/kmz/process'), {
     method: 'POST',
     body: JSON.stringify({ data, meta }),
   });
 }
 
-export async function undoWorkspacePhotoFooterCrop(workspaceId, photoId, meta = {}) {
-  return requestWorkspace(`${API_BASE_URL}/report-workspaces/${encodeURIComponent(workspaceId)}/photos/${encodeURIComponent(photoId)}/crop-footer/undo`, {
-    method: 'POST',
-    body: JSON.stringify({ meta }),
-  });
+export async function requestWorkspaceKmz(workspace, meta = {}) {
+  return requestLink(workspace, 'requestKmz', workspaceHref(workspace, '/kmz'), 'POST', { meta });
 }
 
-export async function restoreWorkspacePhoto(workspaceId, photoId) {
-  return requestWorkspace(`${API_BASE_URL}/report-workspaces/${encodeURIComponent(workspaceId)}/photos/${encodeURIComponent(photoId)}/restore`, {
-    method: 'POST',
-    body: JSON.stringify({}),
-  });
-}
-
-export async function listTrashedWorkspacePhotos(workspaceId) {
-  const result = await requestWorkspace(`${API_BASE_URL}/report-workspaces/${encodeURIComponent(workspaceId)}/photos/trash`, {
-    method: 'GET',
-  });
-  return Array.isArray(result?.data) ? result.data : [];
-}
-
-export async function emptyWorkspacePhotoTrash(workspaceId) {
-  return requestWorkspace(`${API_BASE_URL}/report-workspaces/${encodeURIComponent(workspaceId)}/photos/trash`, {
-    method: 'DELETE',
-  });
-}
-
-export async function archiveTrashedPhoto(workspaceId, photoId) {
-  return requestWorkspace(
-    `${API_BASE_URL}/report-workspaces/${encodeURIComponent(workspaceId)}/photos/${encodeURIComponent(photoId)}/archive`,
-    { method: 'POST', body: JSON.stringify({}) },
-  );
-}
-
-export async function archiveTrashedPhotosOlderThan(workspaceId, days) {
-  return requestWorkspace(
-    `${API_BASE_URL}/report-workspaces/${encodeURIComponent(workspaceId)}/photos/archive-trash-older-than`,
-    {
-      method: 'POST',
-      body: JSON.stringify({ data: { days } }),
-    },
-  );
-}
-
-export async function archiveAllTrashedPhotos(workspaceId) {
-  return requestWorkspace(
-    `${API_BASE_URL}/report-workspaces/${encodeURIComponent(workspaceId)}/photos/archive-all-trash`,
-    {
-      method: 'POST',
-      body: JSON.stringify({}),
-    },
-  );
-}
-
-export async function unarchivePhotoToTrash(workspaceId, photoId) {
-  return requestWorkspace(
-    `${API_BASE_URL}/report-workspaces/${encodeURIComponent(workspaceId)}/photos/${encodeURIComponent(photoId)}/unarchive-to-trash`,
-    { method: 'POST', body: JSON.stringify({}) },
-  );
-}
-
-export async function listArchivedProjectPhotos(projectId) {
-  const result = await requestWorkspace(
-    `${API_BASE_URL}/projects/${encodeURIComponent(projectId)}/archived-photos`,
-    { method: 'GET' },
-  );
-  return Array.isArray(result?.data) ? result.data : [];
-}
-
-export async function reorderWorkspacePhotos(workspaceId, photoSortMode, meta = {}) {
-  return requestWorkspace(`${API_BASE_URL}/report-workspaces/${encodeURIComponent(workspaceId)}/photos/reorder`, {
-    method: 'POST',
-    body: JSON.stringify({ data: { photoSortMode }, meta }),
-  });
-}
-
-export async function reorderWorkspacePhotosManual(workspaceId, photoIds, meta = {}) {
-  return requestWorkspace(`${API_BASE_URL}/report-workspaces/${encodeURIComponent(workspaceId)}/photos/manual-order`, {
-    method: 'POST',
-    body: JSON.stringify({ data: { photoIds }, meta }),
-  });
-}
-
-export async function processWorkspaceKmz(workspaceId, data, meta = {}) {
-  return requestWorkspace(`${API_BASE_URL}/report-workspaces/${encodeURIComponent(workspaceId)}/kmz/process`, {
-    method: 'POST',
-    body: JSON.stringify({ data, meta }),
-  });
-}
-
-export async function requestWorkspaceKmz(workspaceId, meta = {}) {
-  return requestWorkspace(`${API_BASE_URL}/report-workspaces/${encodeURIComponent(workspaceId)}/kmz`, {
-    method: 'POST',
-    body: JSON.stringify({ meta }),
-  });
-}
-
-export async function getWorkspaceKmzRequest(workspaceId, token) {
-  return requestWorkspace(`${API_BASE_URL}/report-workspaces/${encodeURIComponent(workspaceId)}/kmz/${encodeURIComponent(token)}`, {
-    method: 'GET',
-  });
+export async function getWorkspaceKmzRequest(workspace, token) {
+  return requestWorkspace(workspaceHref(workspace, `/kmz/${encodeURIComponent(token)}`), { method: 'GET' });
 }

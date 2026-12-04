@@ -4,9 +4,9 @@ const { verifyToken, requireAdmin } = require('../utils/authMiddleware');
 const { validateBody } = require('../middleware/validate');
 const { asyncHandler } = require('../utils/asyncHandler');
 const {
-    createSingletonHateoasResponse,
     createPaginatedHateoasResponse,
-    createHateoasResponse,
+    createResourceHateoasResponse,
+    resolveApiBaseUrl,
 } = require('../utils/hateoas');
 const {
     sqlExecuteSchema,
@@ -19,6 +19,34 @@ const {
     adminSqlAuditRepository,
     adminSqlSnippetsRepository,
 } = require('../repositories');
+
+// Links do console SQL: execucao e POST, auditoria e so leitura em lista,
+// snippets tem lista/criacao/edicao/remocao mas nao GET por id.
+function sqlConsoleLinks(req) {
+    const base = resolveApiBaseUrl(req);
+    return {
+        execute: { href: `${base}/admin/sql/execute`, method: 'POST' },
+        audit: { href: `${base}/admin/sql/audit`, method: 'GET' },
+        snippets: { href: `${base}/admin/sql/snippets`, method: 'GET' },
+        createSnippet: { href: `${base}/admin/sql/snippets`, method: 'POST' },
+    };
+}
+
+function createSnippetResponse(req, snippet) {
+    return createResourceHateoasResponse(req, snippet, `admin/sql/snippets/${encodeURIComponent(snippet.id)}`, {
+        allowSelf: false,
+        collectionPath: 'admin/sql/snippets',
+    });
+}
+
+function createAuditEntryResponse(req, entry) {
+    return createResourceHateoasResponse(req, entry, `admin/sql/audit/${encodeURIComponent(entry.id)}`, {
+        allowSelf: false,
+        allowUpdate: false,
+        allowDelete: false,
+        collectionPath: 'admin/sql/audit',
+    });
+}
 
 const adminGuards = Array.isArray(requireAdmin) ? requireAdmin : [requireAdmin];
 
@@ -101,7 +129,7 @@ router.post(
 
             return res.status(200).json({
                 status: 'success',
-                data: createSingletonHateoasResponse(req, payload, 'admin/sql/execute'),
+                data: { ...payload, _links: sqlConsoleLinks(req) },
             });
         } catch (error) {
             const durationMs = Date.now() - startedAt;
@@ -143,6 +171,7 @@ router.get(
 
         const response = createPaginatedHateoasResponse(req, items, {
             entityType: 'admin/sql/audit',
+            mapItem: (entry) => createAuditEntryResponse(req, entry),
             page,
             limit,
             total,
@@ -171,6 +200,7 @@ router.get(
 
         const response = createPaginatedHateoasResponse(req, items, {
             entityType: 'admin/sql/snippets',
+            mapItem: (snippet) => createSnippetResponse(req, snippet),
             page: 1,
             limit: items.length || 1,
             total: items.length,
@@ -200,7 +230,7 @@ router.post(
 
             return res.status(201).json({
                 status: 'success',
-                data: createHateoasResponse(req, snippet, 'admin/sql/snippets', snippet.id),
+                data: createSnippetResponse(req, snippet),
             });
         } catch (error) {
             if (error && error.code === 'SNIPPET_NAME_CONFLICT') {
@@ -236,7 +266,7 @@ router.put(
 
             return res.status(200).json({
                 status: 'success',
-                data: createHateoasResponse(req, snippet, 'admin/sql/snippets', snippet.id),
+                data: createSnippetResponse(req, snippet),
             });
         } catch (error) {
             if (error && error.code === 'SNIPPET_NAME_CONFLICT') {

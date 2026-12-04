@@ -111,7 +111,7 @@ describe('POST /api/admin/sql/execute', () => {
         expect(res.body.data.rows).toHaveLength(2);
         expect(res.body.data.rowCount).toBe(2);
         expect(res.body.data.truncated).toBe(false);
-        expect(res.body.data._links.self.href).toContain('admin/sql/execute');
+        expect(res.body.data._links.execute.href).toContain('admin/sql/execute');
 
         expect(auditRows).toHaveLength(1);
         expect(auditRows[0].status).toBe('success');

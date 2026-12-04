@@ -238,7 +238,7 @@ describe('POST /api/reports/generate', () => {
         expect(res.body.data.slotCount).toBe(1);
         expect(res.body.data.readySlotCount).toBe(1);
         expect(res.body.data._links.self.href).toMatch(/reports\/REP-/);
-        expect(res.body.data._links.update.method).toBe('PUT');
+        expect(res.body.data._links.job.href).toMatch(/report-jobs\/REP-/);
 
         // Confirma que foi persistido via save
         expect(mockState.jobs.size).toBe(1);

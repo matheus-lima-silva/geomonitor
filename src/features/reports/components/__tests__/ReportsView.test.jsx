@@ -461,9 +461,10 @@ describe('ReportsView', () => {
     const accessButton = [...control.querySelectorAll('button')].find((b) => b.textContent === 'Acesso');
     await act(async () => { accessButton.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
 
+    // O servico recebe os recursos (com _links), nao so os ids.
     expect(saveReportWorkspacePhoto).toHaveBeenCalledWith(
-      'RW-1',
-      'RPH-1',
+      expect.objectContaining({ id: 'RW-1' }),
+      expect.objectContaining({ id: 'RPH-1' }),
       expect.objectContaining({ subject: 'acesso', towerId: 'T-01' }),
       expect.anything(),
     );
@@ -641,7 +642,7 @@ describe('ReportsView', () => {
     });
 
     expect(requestWorkspaceKmz).toHaveBeenCalledWith(
-      'RW-1',
+      expect.objectContaining({ id: 'RW-1' }),
       expect.objectContaining({ updatedBy: 'teste@exemplo.com' }),
     );
     expect(getWorkspaceKmzRequest).not.toHaveBeenCalled();
@@ -744,8 +745,8 @@ describe('ReportsView', () => {
         { id: 'RPH-3', caption: 'Original 3', towerId: 'T-03', workspaceId: 'RW-1', importSource: 'loose_photos', includeInReport: true },
       );
       listReportWorkspacePhotos.mockResolvedValue(mockData.workspacePhotos);
-      saveReportWorkspacePhoto.mockImplementation((_ws, photoId, nextData) =>
-        Promise.resolve({ data: { id: photoId, ...nextData } }),
+      saveReportWorkspacePhoto.mockImplementation((_ws, photo, nextData) =>
+        Promise.resolve({ data: { id: photo?.id ?? photo, ...nextData } }),
       );
       const showToast = vi.fn();
 
@@ -766,14 +767,14 @@ describe('ReportsView', () => {
       await fireImport(csv);
 
       // 2 chamadas de save — RPH-1 e RPH-3
-      const callIds = saveReportWorkspacePhoto.mock.calls.map(([, id]) => id);
+      const callIds = saveReportWorkspacePhoto.mock.calls.map(([, photo]) => photo?.id ?? photo);
       expect(callIds).toContain('RPH-1');
       expect(callIds).toContain('RPH-3');
       expect(callIds).not.toContain('RPH-2');
       expect(saveReportWorkspacePhoto.mock.calls.length).toBe(2);
 
       // caption enviado deve ser a nova legenda, trimada
-      const rph1Call = saveReportWorkspacePhoto.mock.calls.find(([, id]) => id === 'RPH-1');
+      const rph1Call = saveReportWorkspacePhoto.mock.calls.find(([, photo]) => (photo?.id ?? photo) === 'RPH-1');
       expect(rph1Call[2].caption).toBe('Nova legenda 1');
       expect(rph1Call[2].towerId).toBe('T-01'); // tower preservada do draft
       expect(rph1Call[2].includeInReport).toBe(true); // include preservado
@@ -813,7 +814,8 @@ describe('ReportsView', () => {
         { id: 'RPH-2', caption: 'Original 2', towerId: 'T-02', workspaceId: 'RW-1', importSource: 'loose_photos', includeInReport: false },
       );
       listReportWorkspacePhotos.mockResolvedValue(mockData.workspacePhotos);
-      saveReportWorkspacePhoto.mockImplementation((_ws, photoId, nextData) => {
+      saveReportWorkspacePhoto.mockImplementation((_ws, photo, nextData) => {
+        const photoId = photo?.id ?? photo;
         if (photoId === 'RPH-2') return Promise.reject(new Error('erro de backend'));
         return Promise.resolve({ data: { id: photoId, ...nextData } });
       });

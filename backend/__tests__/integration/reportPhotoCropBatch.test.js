@@ -178,7 +178,7 @@ describe('POST /:id/photos/crop-footer-batch', () => {
 
         expect(response.status).toBe(200);
         expect(response.body.status).toBe('success');
-        expect(response.body.data).toHaveProperty('_links.self.href');
+        expect(response.body.data).toHaveProperty('_links.photos.href');
         expect(response.body.data.cropped).toBe(1);
         expect(response.body.data.skipped).toEqual([
             { photoId: 'RPH-zz', code: 'PHOTO_NOT_FOUND', message: 'Foto nao encontrada neste workspace.' },
@@ -225,7 +225,7 @@ describe('POST /:id/photos/purge-crop-backups', () => {
         const response = await request(app).post('/api/report-workspaces/WS-1/photos/purge-crop-backups').send({});
         expect(response.status).toBe(200);
         expect(response.body.data).toMatchObject({ purged: 1, failed: 0, photosTouched: 1, days: 30 });
-        expect(response.body.data).toHaveProperty('_links.self.href');
+        expect(response.body.data).toHaveProperty('_links.photos.href');
         expect(mockState.store.has('ws/WS-1/MA-old.jpg.orig-1')).toBe(false);
         expect(mockState.store.has('ws/WS-1/MA-new.jpg.orig-1')).toBe(true);
         expect(mockState.photos.get('RPH-old').cropHistory[0]).toMatchObject({ backup: null, purgedBy: 'admin@test.local' });

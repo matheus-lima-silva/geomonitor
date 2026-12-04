@@ -3,8 +3,8 @@ import { fetchWithHateoas } from '../../../utils/apiClient';
 import { extractApiErrorMessage, normalizeRequestError } from '../../../utils/apiClient';
 
 // Endpoints fixos (nao HATEOAS-descoberto) porque sao ponto de entrada do modulo.
-// Apos a primeira resposta, _links.self devolve o mesmo caminho e fluxos
-// subsequentes (re-executar, pagina proxima do audit) podem usar fetchWithHateoas.
+// A resposta do execute traz _links (execute, audit, snippets) e os snippets
+// trazem update/delete, usados abaixo via fetchWithHateoas.
 const EXECUTE_ENDPOINT = `${API_BASE_URL}/admin/sql/execute`;
 const AUDIT_ENDPOINT = `${API_BASE_URL}/admin/sql/audit`;
 const SNIPPETS_ENDPOINT = `${API_BASE_URL}/admin/sql/snippets`;

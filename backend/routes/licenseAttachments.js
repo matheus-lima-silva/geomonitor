@@ -49,11 +49,14 @@ function createAttachmentResponse(req, licenseId, slot, entry) {
             method: 'GET',
         },
         media: {
-            href: `${apiBaseUrl}/media/${encodeURIComponent(entry.mediaAssetId)}`,
+            href: `${apiBaseUrl}/media/${encodeURIComponent(entry.mediaAssetId)}/access-url`,
             method: 'GET',
         },
     };
+    // Nao existe GET do slot: o self aponta para o download do arquivo.
     return createResourceHateoasResponse(req, { ...entry, slot }, resourcePath, {
+        selfPath: `${resourcePath}/download`,
+        collectionPath: `licenses/${encodeURIComponent(licenseId)}/attachments`,
         allowUpdate: false,
         allowDelete: true,
         extraLinks,

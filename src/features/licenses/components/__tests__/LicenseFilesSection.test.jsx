@@ -150,7 +150,8 @@ describe('LicenseFilesSection', () => {
       await flush();
     });
 
-    expect(deleteAttachment).toHaveBeenCalledWith('LO-X', 'documentoLO');
+    // Recebe o anexo listado (com _links.delete), nao so o nome do slot.
+    expect(deleteAttachment).toHaveBeenCalledWith('LO-X', expect.objectContaining({ slot: 'documentoLO' }));
     expect(showToast).toHaveBeenCalledWith('Anexo removido.', 'success');
     expect(container.textContent).not.toContain('lo.pdf');
   });
