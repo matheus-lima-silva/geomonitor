@@ -58,7 +58,9 @@ function findTowerIdFromSource(source) {
   if (!text) return '';
   if (hasPorticoMarker(text)) return '0';
 
-  const explicit = text.match(/(?:torre|tor|t)\s*[-_: ]?\s*0*(\d+)\s*([a-zA-Z]?)/i);
+  // \b: sem ele, o "T1" do fim de uma sigla ("LBAEST1 0001", "TPRIDT2 0010") virava
+  // "torre 1" e todas as torres do circuito colapsavam num numero so.
+  const explicit = text.match(/\b(?:torre|tor|t)\s*[-_: ]?\s*0*(\d+)\s*([a-zA-Z]?)/i);
   if (explicit) return formatTowerId(explicit[1], explicit[2]);
 
   const tokens = text.match(/[A-Za-z0-9]+/g) || [];

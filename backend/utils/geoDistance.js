@@ -28,6 +28,9 @@ async function computeGeoDistance({ projectId, lat, lon, faixaBufferM, towerRadi
     const latitude = toFiniteNumber(lat);
     const longitude = toFiniteNumber(lon);
     if (!pid || latitude === null || longitude === null) return null;
+    // 0,0 e o "sem GPS" das fotos (drone, figura, celular sem fix): medir a partir
+    // daí dava milhares de km de "distancia a torre".
+    if (latitude === 0 && longitude === 0) return null;
 
     const faixa = toFiniteNumber(faixaBufferM) ?? DEFAULT_FAIXA_BUFFER_M;
     const radius = toFiniteNumber(towerRadiusM) ?? DEFAULT_TOWER_RADIUS_M;

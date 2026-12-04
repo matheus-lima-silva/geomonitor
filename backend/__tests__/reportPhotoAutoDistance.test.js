@@ -63,6 +63,39 @@ describe('reportPhotoRepository.save auto-distancia (6.3)', () => {
         expect(mockCompute).not.toHaveBeenCalled();
     });
 
+    it('GPS e distancias nulos vao para o banco como null, nao como 0', async () => {
+        await repo.save({
+            id: 'PH1', workspaceId: 'W1', projectId: 'P1',
+            gpsLat: null, gpsLon: null, distanceToAxisM: null, distanceToTowerM: null,
+        });
+        expect(mockCompute).not.toHaveBeenCalled();
+        const params = insertCall()[1];
+        expect(params[9]).toBeNull(); // gps_lat
+        expect(params[10]).toBeNull(); // gps_lon
+        expect(params[13]).toBeNull(); // distance_to_axis_m
+        expect(params[14]).toBeNull(); // distance_to_tower_m
+    });
+
+    it('0,0 e foto sem GPS: grava null e nao calcula distancia', async () => {
+        await repo.save({ id: 'PH1', workspaceId: 'W1', projectId: 'P1', gpsLat: 0, gpsLon: 0 });
+        expect(mockCompute).not.toHaveBeenCalled();
+        const params = insertCall()[1];
+        expect(params[9]).toBeNull();
+        expect(params[10]).toBeNull();
+    });
+
+    it('mantem distancia 0 legitima calculada (foto na base da torre)', async () => {
+        mockCompute.mockResolvedValueOnce({
+            distanceToAxisM: 0, distanceToTowerM: 0, insideRightOfWay: true, insideTowerRadius: true,
+        });
+        await repo.save({ id: 'PH1', workspaceId: 'W1', projectId: 'P1', gpsLat: -22.9, gpsLon: 0 });
+        const params = insertCall()[1];
+        expect(params[9]).toBe(-22.9);
+        expect(params[10]).toBe(0); // longitude 0 sozinha e coordenada valida
+        expect(params[13]).toBe(0);
+        expect(params[14]).toBe(0);
+    });
+
     it('nao quebra o save se o calculo geografico falhar', async () => {
         mockCompute.mockRejectedValueOnce(new Error('postgis down'));
         const result = await repo.save({ id: 'PH1', workspaceId: 'W1', projectId: 'P1', gpsLat: -22.9, gpsLon: -43.2 });

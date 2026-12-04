@@ -266,6 +266,42 @@ describe('kmlUtils', () => {
     expect(parsed.rows.map((r) => r.numero)).toEqual(['0', '0', '0A']);
   });
 
+  it('nao le o T do fim da sigla como prefixo de torre (LBAEST1 0001)', () => {
+    const kml = `
+      <kml>
+        <Document>
+          <Placemark>
+            <name>LBAEST1 Pórtico LBA</name>
+            <Point><coordinates>-47.283,-20.155,0</coordinates></Point>
+          </Placemark>
+          <Placemark>
+            <name>LBAEST1 0001</name>
+            <Point><coordinates>-47.281,-20.156,0</coordinates></Point>
+          </Placemark>
+          <Placemark>
+            <name>LBAEST1 0002</name>
+            <Point><coordinates>-47.279,-20.157,0</coordinates></Point>
+          </Placemark>
+          <Placemark>
+            <name>TPRIDT2 0163A</name>
+            <Point><coordinates>-47.1,-20.2,0</coordinates></Point>
+          </Placemark>
+          <Placemark>
+            <name>Torre 12</name>
+            <Point><coordinates>-47.2,-20.3,0</coordinates></Point>
+          </Placemark>
+          <Placemark>
+            <name>T-13</name>
+            <Point><coordinates>-47.3,-20.4,0</coordinates></Point>
+          </Placemark>
+        </Document>
+      </kml>
+    `;
+
+    const parsed = parseKmlTowers(kml);
+    expect(parsed.rows.map((r) => r.numero)).toEqual(['0', '1', '2', '163A', '12', '13']);
+  });
+
   describe('detectKmlLines com varios circuitos', () => {
     const linha = '-47.0,-20.0,0 -47.0,-20.05,0 -47.0,-20.1,0';
     function circuito(sigla, deslocLon) {
@@ -295,6 +331,14 @@ describe('kmlUtils', () => {
         expect(l.towerCount).toBe(3);
         expect(l.circuitCount).toBe(1);
       });
+    });
+
+    it('sigla terminada em T mantem a numeracao de cada circuito', () => {
+      const text = kml(circuito('ABCDET1', 0), circuito('ABCDET2', 0.01));
+      const result = detectKmlLines(text);
+      expect(result.lines.map((l) => l.sigla)).toEqual(['ABCDET', 'ABCDET2']);
+      const parsed = parseKmlTowersFromGroup(text, result.lines[0].folderIndices);
+      expect(parsed.rows.map((r) => r.numero)).toEqual(['1', '2', '3']);
     });
   });
 });
