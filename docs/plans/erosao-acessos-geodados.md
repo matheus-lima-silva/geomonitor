@@ -120,7 +120,7 @@ Pedido do usuario (dez/2026), depois da figura da erodibilidade da BFLCHP gerada
 - Indicadores: erodibilidade (K), RUSLE, solapamento de margem e declividade; legenda, cobertura dos dados e resumo por classe de solo (K mediano, declividade, % RUSLE alta, erosoes).
 - Fase 7 (PR #83): indicador "Risco de erosao (modelo)", o padrao quando ha risco calculado, e a lista "Torres prioritarias para vistoria" com os motivos (clique centraliza o mapa). A linha deixa de ligar torres a mais de 3 km (torre "0A" da ARAPCA).
 
-**Pendente**: exportar a ilustracao como imagem ou PDF (a figura original da BFLCHP era um PNG para relatorio; o modal hoje so mostra na tela); recorte por trecho (de/ate torre) para linhas longas; o risco dinamico da Fase 8 como indicador.
+**Atualizacao (2026-12-04)**: recorte por trecho (de/ate torre, `RangeSlider` duplo) aplicado ao mapa, perfil, ranking e resumo por solo; exportacao da figura em PNG (2x, para relatorio) e SVG com titulo, trecho, indicador, legenda e fontes (`utils/environmentFigure.js`). **Pendente**: o risco dinamico da Fase 8 como indicador; PDF (o PNG ja atende o relatorio).
 
 ## Fase 5 — Sugestoes na ficha e seletor de torre
 

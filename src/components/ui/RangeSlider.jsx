@@ -160,6 +160,8 @@ export default function RangeSlider({
             value={lo}
             onChange={handleMinChange}
             disabled={disabled}
+            aria-label={`${ariaLabel || label || 'Intervalo'}: início`}
+            aria-valuetext={fmt(lo)}
             className="range-slider-input absolute inset-x-0 w-full h-1.5 z-[3]"
           />
 
@@ -172,6 +174,8 @@ export default function RangeSlider({
             value={hi}
             onChange={handleMaxChange}
             disabled={disabled}
+            aria-label={`${ariaLabel || label || 'Intervalo'}: fim`}
+            aria-valuetext={fmt(hi)}
             className="range-slider-input absolute inset-x-0 w-full h-1.5 z-[4]"
           />
         </div>

@@ -17,6 +17,13 @@ vi.mock('react-leaflet', () => ({
 const service = vi.hoisted(() => ({ listTowerEnvironment: vi.fn(), listTowerRisk: vi.fn() }));
 vi.mock('../../services/towerEnvironmentService', () => service);
 
+const download = vi.hoisted(() => ({ triggerBlobDownload: vi.fn() }));
+vi.mock('../../../reports/utils/reportUtils', () => download);
+vi.mock('../../utils/environmentFigure', async (importOriginal) => ({
+  ...(await importOriginal()),
+  svgToPngBlob: vi.fn(async () => new Blob(['png'], { type: 'image/png' })),
+}));
+
 import ProjectEnvironmentModal from '../ProjectEnvironmentModal';
 import { CLASS_COLORS } from '../../utils/environmentProfile';
 
@@ -45,6 +52,12 @@ const RISK = {
   model: { version: 'v1', escolhido: 'rusle', metrics: { torres: 283, comErosao: 52, empreendimentos: 21, rusle: { aucDentroDoEmpreendimento: 0.587 }, completo: { aucDentroDoEmpreendimento: 0.559 } } },
 };
 const EROSIONS = [{ id: 'ERS-1', projetoId: 'BFLCHP', torreRef: '1', tiposFeicao: ['ravina'] }];
+
+function setRangeInput(input, value) {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+  setter.call(input, String(value));
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
 
 async function flush() {
   await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
@@ -168,5 +181,47 @@ describe('ProjectEnvironmentModal', () => {
     expect(opcoes).not.toContain('risco');
     expect(container.querySelector('#environment-indicator').value).toBe('erodibilidade');
     expect(container.querySelector('[data-testid="environment-risk-ranking"]')).toBeNull();
+  });
+
+  it('recorte por trecho limita mapa, perfil e resumo e volta para a linha inteira', async () => {
+    service.listTowerEnvironment.mockResolvedValue(ENV);
+    act(() => root.render(<ProjectEnvironmentModal project={project} erosions={EROSIONS} onClose={() => {}} />));
+    await flush();
+    expect(container.querySelectorAll('[data-testid="segment"]')).toHaveLength(2);
+    const inicio = container.querySelector('input[aria-label="Trecho da linha: início"]');
+    expect(inicio).not.toBeNull();
+    act(() => setRangeInput(inicio, 1));
+    expect(container.querySelectorAll('[data-testid="segment"]')).toHaveLength(1);
+    expect(container.querySelector('[data-testid="environment-range-label"]').textContent).toBe('Trecho T1 a T2 (2 de 3 torres)');
+    expect(container.querySelector('[data-testid="environment-soil-summary"]').textContent).not.toContain('Latossolo');
+    expect(container.querySelector('[data-testid="environment-coverage"]').textContent).toContain('no trecho');
+    const voltar = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Linha inteira');
+    act(() => voltar.click());
+    expect(container.querySelectorAll('[data-testid="segment"]')).toHaveLength(2);
+    expect(container.querySelector('[data-testid="environment-range-label"]')).toBeNull();
+  });
+
+  it('exporta a figura em PNG e SVG com titulo, trecho, legenda e fontes', async () => {
+    service.listTowerEnvironment.mockResolvedValue(ENV);
+    act(() => root.render(<ProjectEnvironmentModal project={project} erosions={EROSIONS} onClose={() => {}} />));
+    await flush();
+    const botao = (texto) => [...container.querySelectorAll('button')].find((b) => b.textContent.trim() === texto);
+    await act(async () => { botao('Baixar PNG').click(); });
+    expect(download.triggerBlobDownload).toHaveBeenCalledWith('meio-fisico_BFLCHP_erodibilidade.png', expect.any(Blob));
+
+    act(() => setRangeInput(container.querySelector('input[aria-label="Trecho da linha: início"]'), 1));
+    act(() => botao('SVG').click());
+    const [nome, blob] = download.triggerBlobDownload.mock.calls.at(-1);
+    expect(nome).toBe('meio-fisico_BFLCHP_T1-T2_erodibilidade.svg');
+    const svg = await new Promise((resolve) => {
+      const reader = new FileReader(); // Blob.text() nao existe no jsdom
+      reader.onload = () => resolve(reader.result);
+      reader.readAsText(blob);
+    });
+    expect(svg).toContain('Meio físico — Baixada Fluminense - Cachoeira Paulista');
+    expect(svg).toContain('Trecho T1 a T2');
+    expect(svg).toContain('Argissolo');
+    expect(svg).toContain('erosão cadastrada');
+    expect(svg).toContain('Embrapa Solos 2024');
   });
 });
