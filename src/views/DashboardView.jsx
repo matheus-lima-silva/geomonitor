@@ -1046,6 +1046,7 @@ function DashboardView() {
         <ProjectsView
           projects={projects}
           inspections={inspections}
+          erosions={erosions}
           operatingLicenses={operatingLicenses}
           feriados={rulesConfig?.feriados || []}
           userEmail={user?.email}

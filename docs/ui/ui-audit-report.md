@@ -385,6 +385,16 @@ Fotos do acesso degradado ou de contexto (placa, paisagem) ficavam longe da torr
 - Testes: backend `weatherClassify.test.js`, `integration/weatherDaily.test.js`; frontend `services/__tests__/weatherService.test.js`, `photoCampaignAnalysis.test.js` (centroides, indice, aceitar/recusar, merge so em vazio), `CampaignPhotoIntakeModal.test.jsx` (badges, checkbox, gap `chuva`, erro nao bloqueia), `InspectionFormWizardModal.photoAutofill.test.jsx` ("Sugerir clima").
 - Testes: `reports/components/__tests__/CampaignPhotoIntakeModal.test.jsx`, `WorkspacesTab.import.test.jsx`, `ReportsView.import.test.jsx` (upload com EXIF, criar vistoria nova, handoff com e sem workspace vinculado), `inspections/.../InspectionFormWizardModal.photoAutofill.test.jsx` (handoff).
 
+## Meio fisico ao longo da linha (dezembro/2026)
+
+Botao **"Meio fisico"** no card do empreendimento (ao lado de "Acessos", so com KML), que abre o `ProjectEnvironmentModal` (`src/features/projects/components/`). E a ilustracao da erodibilidade e da suscetibilidade da linha, com dados do `GET /api/projects/:id/tower-environment` e as erosoes ja carregadas no Dashboard. Somente leitura.
+
+- Primitivos: `Modal` (2xl, icone `mountain`, alias novo no `AppIcon`), `Select` (indicador), `Badge` (cobertura dos dados), `Skeleton` (carregando), `EmptyState` (sem dados e erro com "Tentar de novo"), `Button`.
+- **Mapa**: Leaflet com as camadas Topografico e Satelite (Esri; hosts ja liberados na CSP), linha colorida pelo indicador e erosoes como marcadores.
+- **Perfil**: componente SVG proprio (`EnvironmentProfileChart`). Mostra a elevacao com os trechos de solo ao fundo, barras por torre e faixas de solo, RUSLE e solapamento, com tooltip nativo (`<title>`).
+- **Indicadores**: erodibilidade (K), RUSLE, solapamento de margem e declividade. A logica e pura e testada em `utils/environmentProfile.js`.
+- **Cores**: as de SVG e Leaflet ficam em constantes do utilitario (mesmo padrao de `SEGMENT_STYLE` em `accessSegments.js`), nao em classes Tailwind.
+
 ## Follow-up suggestions
 
 - Add regression tests for the paginated trash modal (cover page boundaries, empty pages, filter + sort interaction). Existing tests cover `WorkspacesTab.lixeira` but not the modal's pagination edge cases.

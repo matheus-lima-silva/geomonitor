@@ -79,6 +79,7 @@ import Maximize from 'lucide-react/dist/esm/icons/maximize';
 import Pencil from 'lucide-react/dist/esm/icons/pencil';
 import Settings from 'lucide-react/dist/esm/icons/settings';
 import Table from 'lucide-react/dist/esm/icons/table';
+import Mountain from 'lucide-react/dist/esm/icons/mountain';
 import Wand2 from 'lucide-react/dist/esm/icons/wand-2';
 
 const ICON_MAP = {
@@ -173,6 +174,7 @@ const ICON_MAP = {
   maximize: Maximize,
   'calendar-x': CalendarX,
   table: Table,
+  mountain: Mountain,
 };
 
 function AppIcon({

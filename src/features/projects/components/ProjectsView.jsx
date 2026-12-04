@@ -12,9 +12,10 @@ import KmlReviewModal from './KmlReviewModal';
 import KmlLinePickerModal from './KmlLinePickerModal';
 import RoutePlannerModal from './RoutePlannerModal';
 import ProjectAccessesModal from './ProjectAccessesModal';
+import ProjectEnvironmentModal from './ProjectEnvironmentModal';
 import { ConfirmDeleteModal } from '../../../components/ui';
 
-function ProjectsView({ projects, inspections, operatingLicenses, feriados = [], userEmail, showToast, reloadProjects, onOpenProjectInspections, searchTerm, editProjectId, onEditProjectHandled, loading = false }) {
+function ProjectsView({ projects, inspections, erosions = [], operatingLicenses, feriados = [], userEmail, showToast, reloadProjects, onOpenProjectInspections, searchTerm, editProjectId, onEditProjectHandled, loading = false }) {
   const mergeInputRef = useRef(null);
   const createInputRef = useRef(null);
   const mergeTargetProjectRef = useRef(null);
@@ -23,6 +24,7 @@ function ProjectsView({ projects, inspections, operatingLicenses, feriados = [],
   const [sortBy, setSortBy] = useState('cadastro');
   const [onlyPendencies, setOnlyPendencies] = useState(false);
   const [accessesProject, setAccessesProject] = useState(null);
+  const [environmentProject, setEnvironmentProject] = useState(null);
 
   const feriadosIndex = useMemo(() => buildFeriadosIndex(feriados), [feriados]);
 
@@ -352,6 +354,18 @@ function ProjectsView({ projects, inspections, operatingLicenses, feriados = [],
                     Acessos
                   </Button>
                 )}
+                {hasKmlData && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="md"
+                    className="flex-1"
+                    onClick={() => setEnvironmentProject(p)}
+                  >
+                    <AppIcon name="mountain" size={18} />
+                    Meio físico
+                  </Button>
+                )}
               </div>
 
               {!hasKmlData && (
@@ -441,6 +455,11 @@ function ProjectsView({ projects, inspections, operatingLicenses, feriados = [],
         onCancel={state.closeKmlLinePicker}
       />
 
+      <ProjectEnvironmentModal
+        project={environmentProject}
+        erosions={erosions}
+        onClose={() => setEnvironmentProject(null)}
+      />
       <ProjectAccessesModal
         project={accessesProject}
         onClose={() => setAccessesProject(null)}
