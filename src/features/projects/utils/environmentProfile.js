@@ -29,8 +29,19 @@ export function soilLabel(order) {
   return SOIL_LABELS[order] || order.charAt(0) + order.slice(1).toLowerCase();
 }
 
-/** Linhas por torre, na ordem natural das torres, juntando cadastro, meio fisico e risco. */
-export function buildProfileRows(project, environmentItems = [], riskItems = []) {
+/**
+ * Classe do risco dinamico (Fase 8): alerta observado, senao previsto, senao sem
+ * alerta; null quando a torre nao tem chuva (sem risco calculado ou sem celula).
+ */
+export function rainClass(item) {
+  if (!item || !item.chuva) return null;
+  if (item.nivel) return item.nivel;
+  if (item.previsto) return 'previsto';
+  return 'sem_alerta';
+}
+
+/** Linhas por torre, na ordem natural das torres, juntando cadastro, meio fisico, risco e chuva. */
+export function buildProfileRows(project, environmentItems = [], riskItems = [], rainItems = []) {
   const byTower = new Map();
   environmentItems.forEach((item) => {
     const key = String(item?.towerNumber ?? '').trim();
@@ -41,12 +52,18 @@ export function buildProfileRows(project, environmentItems = [], riskItems = [])
     const key = String(item?.towerNumber ?? '').trim();
     if (key) riskByTower.set(key, item);
   });
+  const rainByTower = new Map();
+  rainItems.forEach((item) => {
+    const key = String(item?.towerNumber ?? '').trim();
+    if (key) rainByTower.set(key, item);
+  });
   const towers = Array.isArray(project?.torresCoordenadas) ? project.torresCoordenadas : [];
   return towers
     .map((t) => {
       const numero = String(t?.numero ?? '').trim();
       const env = byTower.get(numero) || null;
       const risco = riskByTower.get(numero) || null;
+      const chuva = rainByTower.get(numero) || null;
       const solo = env?.solo || null;
       const rusle = env?.rusle && typeof env.rusle === 'object' ? env.rusle : null;
       const drenagem = env?.drenagem || null;
@@ -72,6 +89,10 @@ export function buildProfileRows(project, environmentItems = [], riskItems = [])
         riscoClasse: risco?.classe || null,
         riscoPercentil: num(risco?.percentilLinha),
         riscoMotivos: Array.isArray(risco?.motivos) ? risco.motivos : [],
+        chuvaClasse: rainClass(chuva),
+        chuva72h: num(chuva?.chuva?.max72h),
+        chuvaPrevisao72h: num(chuva?.chuva?.previsao72h),
+        chuvaDataEvento: chuva?.chuva?.dataEvento || null,
       };
     })
     .filter((r) => r.numero && Number.isFinite(r.latitude) && Number.isFinite(r.longitude))
@@ -92,6 +113,18 @@ export const INDICATORS = {
     valueOf: (r) => (r.riscoProbabilidade === null ? null : r.riscoProbabilidade * 100),
     format: (v) => `${Math.round(v)}%`,
     nota: 'Chance de uma torre vistoriada ter erosão, calibrada nas vistorias e erosões cadastradas (modelo estatístico da Fase 7). Até 10% baixa, 10–20% moderada, 20–30% alta, acima de 30% muito alta. Serve para ordenar vistorias.',
+  },
+  chuva: {
+    label: 'Risco dinâmico (chuva)',
+    barLabel: 'Maior chuva em 3 dias, últimos 7 dias (mm)',
+    classes: ['vistoriar', 'atencao', 'previsto', 'sem_alerta'],
+    classLabels: {
+      vistoriar: 'Vistoriar após o evento', atencao: 'Atenção', previsto: 'Evento previsto (3 dias)', sem_alerta: 'Sem alerta',
+    },
+    classOf: (r) => r.chuvaClasse,
+    valueOf: (r) => r.chuva72h,
+    format: (v) => `${Math.round(v)} mm`,
+    nota: 'Chuva dos últimos 7 dias e previsão de 3 dias (Open-Meteo, grade de 0,25°) cruzada com o risco da torre. Evento forte: 50 mm em 1 dia ou 80 mm em 3 dias; moderado: 30 mm ou 50 mm. Torre de risco muito alto pede vistoria com evento moderado; alto, com evento forte. Limiares provisórios, ainda sem validação.',
   },
   erodibilidade: {
     label: 'Erodibilidade do solo (K)',
@@ -243,6 +276,7 @@ export function coverage(rows) {
     comRusle: rows.filter((r) => r.rusleClasse).length,
     comDrenagem: rows.filter((r) => r.solapamentoClasse).length,
     comRisco: rows.filter((r) => r.riscoClasse).length,
+    comChuva: rows.filter((r) => r.chuvaClasse).length,
   };
 }
 
@@ -260,6 +294,10 @@ export const CLASS_COLORS = {
   de_5_a_10: '#f0be28',
   de_10_a_20: '#eb6e1e',
   acima_20: '#c81e28',
+  vistoriar: '#c81e28',
+  atencao: '#eb6e1e',
+  previsto: '#7c5cc4',
+  sem_alerta: '#9cc3e6',
 };
 export const NO_DATA_COLOR = '#d1d5db';
 

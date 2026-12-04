@@ -405,6 +405,14 @@ Card **"Risco de erosao por linha (modelo)"** no Dashboard de monitoramento, ant
 - **Mapa em canvas**: as ~20 mil torres sao desenhadas por uma camada imperativa (`L.canvas` + `L.circleMarker` com tooltip), nao por um `CircleMarker` React por torre; risco alto por cima e com raio maior. Primeiro uso do item "desenho no mapa em canvas" da Fase 9.
 - **Cores**: `CLASS_COLORS` de `utils/environmentProfile.js` (as mesmas do modal), aplicadas por `style` em SVG/Leaflet e nas barras de distribuicao por classe.
 
+## Risco dinamico: vistoriar apos evento de chuva (dezembro/2026)
+
+Fase 8 do plano de erosao, dados do `GET /api/tower-risk/rain-alerts`. Somente leitura.
+
+- **Dashboard**: `RainAlertsPanel` dentro do card de risco (`LineRiskOverview`), antes do ranking. Caixa `border-warning-border bg-warning-light` so quando ha alerta; `Badge` por nivel (vistoriar `critical`, atencao `warning`, previsto `info`) e pela classe de risco; `Button` ghost na sigla da linha com `aria-pressed` (mesma selecao do ranking e do mapa). Sem alerta: uma frase em `app-surfaceMuted` com a hora da atualizacao. Open-Meteo fora do ar sem retrato: frase curta. Falha da rota: o painel some e o card segue.
+- **Ilustracao do meio fisico**: indicador "Risco dinamico (chuva)" (classes vistoriar, atencao, evento previsto, sem alerta; barra = maior chuva em 3 dias), so quando a linha tem chuva. A nota mostra a data da chuva, que tambem vai para o rodape da figura exportada.
+- **Cores**: as quatro classes novas em `CLASS_COLORS` (`utils/environmentProfile.js`), sem hex em classes Tailwind.
+
 ## Follow-up suggestions
 
 - Add regression tests for the paginated trash modal (cover page boundaries, empty pages, filter + sort interaction). Existing tests cover `WorkspacesTab.lixeira` but not the modal's pagination edge cases.

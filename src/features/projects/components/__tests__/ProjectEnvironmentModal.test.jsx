@@ -14,7 +14,7 @@ vi.mock('react-leaflet', () => ({
   useMap: () => null,
 }));
 
-const service = vi.hoisted(() => ({ listTowerEnvironment: vi.fn(), listTowerRisk: vi.fn() }));
+const service = vi.hoisted(() => ({ listTowerEnvironment: vi.fn(), listTowerRisk: vi.fn(), listRainAlerts: vi.fn() }));
 vi.mock('../../services/towerEnvironmentService', () => service);
 
 const download = vi.hoisted(() => ({ triggerBlobDownload: vi.fn() }));
@@ -71,6 +71,8 @@ describe('ProjectEnvironmentModal', () => {
     service.listTowerEnvironment.mockReset();
     service.listTowerRisk.mockReset();
     service.listTowerRisk.mockResolvedValue({ items: [], model: null });
+    service.listRainAlerts.mockReset();
+    service.listRainAlerts.mockResolvedValue({ towers: [] });
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -179,6 +181,7 @@ describe('ProjectEnvironmentModal', () => {
     await flush();
     const opcoes = [...container.querySelectorAll('#environment-indicator option')].map((o) => o.value);
     expect(opcoes).not.toContain('risco');
+    expect(opcoes).not.toContain('chuva');
     expect(container.querySelector('#environment-indicator').value).toBe('erodibilidade');
     expect(container.querySelector('[data-testid="environment-risk-ranking"]')).toBeNull();
   });
@@ -223,5 +226,45 @@ describe('ProjectEnvironmentModal', () => {
     expect(svg).toContain('Argissolo');
     expect(svg).toContain('erosão cadastrada');
     expect(svg).toContain('Embrapa Solos 2024');
+  });
+  it('com chuva recente mostra o risco dinamico com legenda, nota e data na figura', async () => {
+    service.listTowerEnvironment.mockResolvedValue(ENV);
+    service.listTowerRisk.mockResolvedValue(RISK);
+    service.listRainAlerts.mockResolvedValue({
+      hoje: '2026-12-04',
+      atualizadoEm: '2026-12-04T09:30:00Z',
+      towers: [
+        { towerNumber: '0', nivel: null, previsto: null, chuva: { max72h: 12, previsao72h: 3 } },
+        { towerNumber: '1', nivel: 'vistoriar', previsto: null, chuva: { max72h: 65, dataEvento: '2026-12-03' } },
+        { towerNumber: '2', nivel: null, previsto: 'atencao', chuva: { max72h: 20, previsao72h: 55 } },
+      ],
+    });
+    act(() => root.render(<ProjectEnvironmentModal project={project} erosions={[]} onClose={() => {}} />));
+    await flush();
+    expect(service.listRainAlerts).toHaveBeenCalledWith('BFLCHP');
+    const select = container.querySelector('#environment-indicator');
+    expect([...select.querySelectorAll('option')].map((o) => o.value)).toContain('chuva');
+    act(() => {
+      select.value = 'chuva';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    const cores = [...container.querySelectorAll('[data-testid="segment"]')].map((el) => el.getAttribute('data-color'));
+    expect(cores).toEqual([CLASS_COLORS.sem_alerta, CLASS_COLORS.vistoriar]);
+    const legenda = container.querySelector('[data-testid="environment-legend"]').textContent;
+    expect(legenda).toContain('Vistoriar após o evento');
+    expect(legenda).toContain('Evento previsto (3 dias)');
+    expect(container.querySelector('[data-testid="environment-rain-note"]').textContent).toContain('Chuva observada até 04/12/2026');
+
+    const botao = [...container.querySelectorAll('button')].find((b) => b.textContent.trim() === 'SVG');
+    act(() => botao.click());
+    const [nome, blob] = download.triggerBlobDownload.mock.calls.at(-1);
+    expect(nome).toBe('meio-fisico_BFLCHP_chuva.svg');
+    const svg = await new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.readAsText(blob);
+    });
+    expect(svg).toContain('Risco dinâmico (chuva)');
+    expect(svg).toContain('Chuva observada até 04/12/2026');
   });
 });

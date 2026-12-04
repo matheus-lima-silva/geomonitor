@@ -39,7 +39,7 @@ vi.mock('react-leaflet', () => ({
   useMap: () => leaflet.map,
 }));
 
-vi.mock('../../services/towerEnvironmentService', () => ({ listTowerRiskOverview: vi.fn() }));
+vi.mock('../../services/towerEnvironmentService', () => ({ listTowerRiskOverview: vi.fn(), listRainAlerts: vi.fn(async () => null) }));
 
 import LineRiskOverview, { pointsForMap } from '../LineRiskOverview';
 import { CLASS_COLORS } from '../../utils/environmentProfile';
@@ -73,9 +73,9 @@ const overview = {
 let container;
 let root;
 
-async function render(loader) {
+async function render(loader, rainLoader) {
   await act(async () => {
-    root.render(<LineRiskOverview loader={loader} />);
+    root.render(<LineRiskOverview loader={loader} {...(rainLoader ? { rainLoader } : {})} />);
   });
 }
 
@@ -154,5 +154,50 @@ describe('LineRiskOverview', () => {
   it('erro na rota esconde o card sem derrubar a tela', async () => {
     await render(vi.fn(async () => { throw new Error('boom'); }));
     expect(container.querySelector('[data-testid="line-risk-overview"]')).toBeNull();
+  });
+  it('mostra o painel de vistoria apos evento de chuva e filtra pela linha', async () => {
+    const rain = {
+      atualizadoEm: '2026-12-04T09:30:00Z',
+      resumo: { vistoriar: 1, atencao: 0, previstos: 1, semChuva: 0 },
+      projects: [
+        { projectId: 'ARAPCA', nome: 'Aparecida', vistoriar: 1, atencao: 0, previstos: 0, maxChuva72h: 92.4, dataEvento: '2026-12-02' },
+        { projectId: 'BFLCHP', nome: 'Baixada', vistoriar: 0, atencao: 0, previstos: 1, maxChuva72h: 12 },
+      ],
+      towers: [
+        { projectId: 'ARAPCA', towerNumber: '12', classe: 'muito_alta', nivel: 'vistoriar', previsto: null, chuva: { max72h: 92.4, previsao72h: 4 } },
+        { projectId: 'BFLCHP', towerNumber: '3', classe: 'alta', nivel: null, previsto: 'atencao', chuva: { max72h: 12, previsao72h: 60 } },
+      ],
+    };
+    await render(vi.fn(async () => overview), vi.fn(async () => rain));
+    const panel = container.querySelector('[data-testid="rain-alerts"]');
+    expect(panel).not.toBeNull();
+    expect(panel.querySelector('[data-testid="rain-alerts-summary"]').textContent).toBe('1 para vistoriar1 com evento previsto');
+    const lines = panel.querySelector('[data-testid="rain-alerts-lines"]').textContent;
+    expect(lines).toContain('92 mm até 02/12');
+    const towers = () => container.querySelector('[data-testid="rain-alerts-towers"]').textContent;
+    expect(towers()).toContain('ARAPCA T12');
+    expect(towers()).toContain('Vistoriar');
+    expect(towers()).toContain('Previsto');
+
+    const button = panel.querySelector('[data-testid="rain-alerts-lines"] button');
+    await act(async () => { button.click(); });
+    expect(towers()).not.toContain('BFLCHP T3');
+    expect(container.querySelector('[data-testid="line-risk-map-count"]').textContent).toBe('2 torres em ARAPCA');
+  });
+
+  it('sem evento mostra a frase curta; falha da chuva nao afeta o resto', async () => {
+    await render(vi.fn(async () => overview), vi.fn(async () => ({ resumo: { vistoriar: 0, atencao: 0, previstos: 0 }, projects: [], towers: [] })));
+    expect(container.querySelector('[data-testid="rain-alerts-none"]').textContent).toContain('Sem evento de chuva relevante');
+    act(() => root.unmount());
+    root = createRoot(container);
+    await render(vi.fn(async () => overview), vi.fn(async () => { throw new Error('x'); }));
+    expect(container.querySelector('[data-testid="rain-alerts"]')).toBeNull();
+    expect(container.querySelector('[data-testid="rain-alerts-none"]')).toBeNull();
+    expect(container.querySelector('[data-testid="line-risk-table"]')).not.toBeNull();
+  });
+
+  it('Open-Meteo indisponivel sem retrato avisa sem quebrar', async () => {
+    await render(vi.fn(async () => overview), vi.fn(async () => ({ erro: 'x', atualizadoEm: null, resumo: {}, projects: [], towers: [] })));
+    expect(container.querySelector('[data-testid="rain-alerts-unavailable"]')).not.toBeNull();
   });
 });

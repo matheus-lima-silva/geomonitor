@@ -31,6 +31,7 @@ const osmRoadRepository = require('./osmRoadRepository');
 const towerAccessRepository = require('./towerAccessRepository');
 const towerEnvironmentRepository = require('./towerEnvironmentRepository');
 const towerRiskRepository = require('./towerRiskRepository');
+const rainRepository = require('./rainRepository');
 const mcpAuditRepository = require('./mcpAuditRepository');
 const mcpReadRepository = require('./mcpReadRepository');
 
@@ -68,6 +69,7 @@ module.exports = {
     towerAccessRepository,
     towerEnvironmentRepository,
     towerRiskRepository,
+    rainRepository,
     mcpAuditRepository,
     mcpReadRepository,
 };

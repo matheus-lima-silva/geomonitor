@@ -120,7 +120,7 @@ Pedido do usuario (dez/2026), depois da figura da erodibilidade da BFLCHP gerada
 - Indicadores: erodibilidade (K), RUSLE, solapamento de margem e declividade; legenda, cobertura dos dados e resumo por classe de solo (K mediano, declividade, % RUSLE alta, erosoes).
 - Fase 7 (PR #83): indicador "Risco de erosao (modelo)", o padrao quando ha risco calculado, e a lista "Torres prioritarias para vistoria" com os motivos (clique centraliza o mapa). A linha deixa de ligar torres a mais de 3 km (torre "0A" da ARAPCA).
 
-**Atualizacao (2026-12-04)**: recorte por trecho (de/ate torre, `RangeSlider` duplo) aplicado ao mapa, perfil, ranking e resumo por solo; exportacao da figura em PNG (2x, para relatorio) e SVG com titulo, trecho, indicador, legenda e fontes (`utils/environmentFigure.js`). **Pendente**: o risco dinamico da Fase 8 como indicador; PDF (o PNG ja atende o relatorio).
+**Atualizacao (2026-12-04)**: recorte por trecho (de/ate torre, `RangeSlider` duplo) aplicado ao mapa, perfil, ranking e resumo por solo; exportacao da figura em PNG (2x, para relatorio) e SVG com titulo, trecho, indicador, legenda e fontes (`utils/environmentFigure.js`). Depois: indicador "Risco dinamico (chuva)" (Fase 8), com a data da chuva no rodape da figura. **Pendente**: PDF (o PNG ja atende o relatorio).
 
 ## Fase 5 — Sugestoes na ficha e seletor de torre
 
@@ -191,6 +191,14 @@ Implementado: `utils/towerRisk.js` (logistica L2 por Newton, validacao deixando 
 
 - Chuva acumulada (Open-Meteo, ja integrado, ou CHIRPS) x suscetibilidade -> alerta de "vistoriar apos evento" no cronograma.
 - Depois: solo exposto novo pelo NDVI do Sentinel-2.
+
+**Status (2026-12-04)**: primeira versao em `feat/risco-dinamico-chuva` (depende das Fases 6 e 7). Em vez da suscetibilidade RUSLE (relativa por linha), cruza a chuva com a **classe de risco do modelo** (Fase 7), que ja e calibrada e comparavel entre linhas.
+
+- **Chuva**: Open-Meteo (best match, grade de ~2 a 11 km), 7 dias observados + hoje + 3 de previsao, por celula de 0,25 grau que contem torres com risco (~470 celulas para as 22.752 torres; carga medida no Postgres do lab). Uma requisicao por lote de 100 celulas (o Open-Meteo aceita lista de coordenadas; 100 pontos em ~0,7 s). Tabela `rain_cells` (migracao `0039`), so o retrato recente, sem historico.
+- **Sem cron** (o homelab nao tem): atualizacao preguicosa na leitura (`utils/rainRefresh.js`): sem retrato espera a primeira busca; retrato com mais de 6 h atualiza em segundo plano, uma busca por vez; falha espera 15 min. Pior caso ~1.900 chamadas/dia, abaixo do limite gratuito de 10 mil.
+- **Regra** (`utils/rainEvents.js`, limiares PROVISORIOS): evento forte = 50 mm em 1 dia ou 80 mm em 3 dias seguidos; moderado = 30 mm ou 50 mm (referencias: avisos do INMET e limiares de 72 h de escorregamentos na Serra do Mar). Matriz: risco muito alto + evento moderado ou forte = **vistoriar**; alto + forte = vistoriar, alto + moderado = atencao; moderado + forte = atencao; baixo nunca alerta. A mesma regra sobre a previsao marca "evento previsto" (antecipar a equipe).
+- **Saida**: `GET /api/tower-risk/rain-alerts` (todas as linhas ou uma, com `projectId`); painel "Vistoriar apos evento de chuva" no card de risco do Dashboard (contagem por nivel, linhas com a maior chuva em 3 dias e a data, torres com alerta; clicar na linha filtra junto com o mapa); indicador "Risco dinamico (chuva)" na ilustracao do meio fisico, com a data da chuva na figura exportada.
+- **Pendente**: validar os limiares cruzando a data das vistorias com erosao nova contra a chuva do ERA5 (archive do Open-Meteo, ja usado na sugestao de clima da vistoria); levar o alerta ao cronograma de vistorias (hoje fica no Dashboard); NDVI do Sentinel-2 para solo exposto novo.
 
 ## Fase 9 — Revisao e melhoria do frontend
 

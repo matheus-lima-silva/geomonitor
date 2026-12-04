@@ -5,7 +5,7 @@ vi.mock('../../../../utils/serviceFactory', () => ({ API_BASE_URL: 'http://api' 
 
 import { fetchWithHateoas } from '../../../../utils/apiClient';
 import {
-  indexByTower, listTowerEnvironment, listTowerRisk, listTowerRiskOverview,
+  indexByTower, listRainAlerts, listTowerEnvironment, listTowerRisk, listTowerRiskOverview,
 } from '../towerEnvironmentService';
 
 describe('towerEnvironmentService', () => {
@@ -39,5 +39,15 @@ describe('towerEnvironmentService', () => {
     expect(fetchWithHateoas).toHaveBeenCalledWith({ href: 'http://api/tower-risk/overview', method: 'GET' });
     vi.mocked(fetchWithHateoas).mockResolvedValue({});
     expect(await listTowerRiskOverview()).toEqual({ projects: [], top: [], points: [], model: null });
+  });
+  it('busca os alertas de chuva de todas as linhas ou de uma linha', async () => {
+    vi.mocked(fetchWithHateoas).mockResolvedValue({ data: { hoje: '2026-12-04', resumo: { vistoriar: 2 }, projects: [{ projectId: 'ARAPCA' }], towers: [{ towerNumber: '12' }], totalTowers: 2 } });
+    const all = await listRainAlerts();
+    expect(fetchWithHateoas).toHaveBeenCalledWith({ href: 'http://api/tower-risk/rain-alerts', method: 'GET' });
+    expect(all).toMatchObject({ hoje: '2026-12-04', resumo: { vistoriar: 2 }, totalTowers: 2, atualizando: false, erro: null });
+    await listRainAlerts('ARAPCA');
+    expect(fetchWithHateoas).toHaveBeenLastCalledWith({ href: 'http://api/tower-risk/rain-alerts?projectId=ARAPCA', method: 'GET' });
+    vi.mocked(fetchWithHateoas).mockResolvedValue({});
+    expect(await listRainAlerts()).toMatchObject({ projects: [], towers: [], resumo: { vistoriar: 0, atencao: 0 } });
   });
 });

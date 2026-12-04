@@ -54,3 +54,27 @@ export async function listTowerRiskOverview() {
     model: result?.model || null,
   };
 }
+
+/**
+ * Risco dinamico (Fase 8): chuva recente x risco da torre. Sem projeto, os alertas
+ * de todas as linhas; com projeto, todas as torres daquela linha (ilustracao).
+ */
+export async function listRainAlerts(projectId) {
+  const query = projectId ? `?projectId=${encodeURIComponent(projectId)}` : '';
+  const result = await fetchWithHateoas({
+    href: `${API_BASE_URL}/tower-risk/rain-alerts${query}`,
+    method: 'GET',
+  });
+  const data = result?.data || {};
+  return {
+    hoje: data.hoje || null,
+    atualizadoEm: data.atualizadoEm || null,
+    atualizando: Boolean(data.atualizando),
+    erro: data.erro || null,
+    regra: data.regra || null,
+    resumo: data.resumo || { vistoriar: 0, atencao: 0, previstos: 0, semChuva: 0 },
+    projects: Array.isArray(data.projects) ? data.projects : [],
+    towers: Array.isArray(data.towers) ? data.towers : [],
+    totalTowers: Number(data.totalTowers) || 0,
+  };
+}

@@ -8,7 +8,7 @@ import {
 } from '../../../components/ui';
 import { useOptionalToast } from '../../../context/ToastContext';
 import { triggerBlobDownload } from '../../reports/utils/reportUtils';
-import { listTowerEnvironment, listTowerRisk } from '../services/towerEnvironmentService';
+import { listRainAlerts, listTowerEnvironment, listTowerRisk } from '../services/towerEnvironmentService';
 import EnvironmentProfileChart from './EnvironmentProfileChart';
 import {
   INDICATORS, buildProfileRows, classColor, coverage, erosionsByTower, lineSegments, rankByRisk, soilColor, soilSegments, summarizeBySoil,
@@ -20,6 +20,21 @@ const SOURCES = 'Fontes: Embrapa Solos 2024 (erodibilidade, CC BY-NC), IBGE Pedo
 const TIPO_LABELS = {
   laminar: 'laminar', sulco: 'sulco', ravina: 'ravina', vocoroca: 'voçoroca', movimento_massa: 'movimento de massa',
 };
+
+function formatDate(iso) {
+  if (!iso) return '';
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(`${iso}T12:00:00`) : new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('pt-BR');
+}
+
+/** Data de referencia da chuva, para o texto do modal e o rodape da figura. */
+export function rainNote(rain) {
+  if (!rain?.hoje) return '';
+  const atualizado = rain.atualizadoEm
+    ? ` (atualizada em ${formatDate(rain.atualizadoEm)} ${new Date(rain.atualizadoEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })})`
+    : '';
+  return `Chuva observada até ${formatDate(rain.hoje)} e previsão de 3 dias, Open-Meteo${atualizado}.`;
+}
 
 function FitToRows({ rows, fitKey }) {
   const map = useMap();
@@ -63,7 +78,7 @@ function modelSummary(model) {
  * declividade por torre, e as erosoes cadastradas. Somente leitura.
  */
 export default function ProjectEnvironmentModal({ project, erosions = [], onClose }) {
-  const [state, setState] = useState({ status: 'idle', items: [], risk: [], model: null, error: '' });
+  const [state, setState] = useState({ status: 'idle', items: [], risk: [], rain: null, model: null, error: '' });
   const [indicatorKey, setIndicatorKey] = useState('risco');
   const [focus, setFocus] = useState(null);
   const [range, setRange] = useState(null);
@@ -78,19 +93,23 @@ export default function ProjectEnvironmentModal({ project, erosions = [], onClos
 
   const load = () => {
     if (!projectId) return;
-    setState({ status: 'loading', items: [], risk: [], model: null, error: '' });
+    setState({ status: 'loading', items: [], risk: [], rain: null, model: null, error: '' });
     setFocus(null);
     setRange(null);
-    // o risco e opcional: sem ele a ilustracao continua com os outros indicadores
+    // risco e chuva sao opcionais: sem eles a ilustracao continua com os outros indicadores
     const risk = listTowerRisk(projectId).catch(() => ({ items: [], model: null }));
-    Promise.all([listTowerEnvironment(projectId), risk])
-      .then(([items, r]) => setState({ status: 'ready', items, risk: r.items, model: r.model, error: '' }))
-      .catch((error) => setState({ status: 'error', items: [], risk: [], model: null, error: error?.message || 'Falha ao carregar o meio físico.' }));
+    const rain = listRainAlerts(projectId).catch(() => null);
+    Promise.all([listTowerEnvironment(projectId), risk, rain])
+      .then(([items, r, chuva]) => setState({ status: 'ready', items, risk: r.items, rain: chuva, model: r.model, error: '' }))
+      .catch((error) => setState({ status: 'error', items: [], risk: [], rain: null, model: null, error: error?.message || 'Falha ao carregar o meio físico.' }));
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(load, [projectId]);
 
-  const allRows = useMemo(() => buildProfileRows(project, state.items, state.risk), [project, state.items, state.risk]);
+  const allRows = useMemo(
+    () => buildProfileRows(project, state.items, state.risk, state.rain?.towers || []),
+    [project, state.items, state.risk, state.rain],
+  );
   // Recorte por trecho (indices na ordem da linha). Sem recorte = linha inteira.
   const lastIdx = Math.max(0, allRows.length - 1);
   const [from, to] = range && range[1] <= lastIdx ? range : [0, lastIdx];
@@ -102,7 +121,9 @@ export default function ProjectEnvironmentModal({ project, erosions = [], onClos
   const cov = useMemo(() => coverage(allRows), [allRows]);
   const ranking = useMemo(() => rankByRisk(rows, 15), [rows]);
   const segmentPairs = useMemo(() => lineSegments(rows), [rows]);
-  const indicatorKeys = Object.keys(INDICATORS).filter((key) => key !== 'risco' || cov.comRisco > 0);
+  const indicatorKeys = Object.keys(INDICATORS).filter((key) => (
+    (key !== 'risco' || cov.comRisco > 0) && (key !== 'chuva' || cov.comChuva > 0)
+  ));
   const activeKey = indicatorKeys.includes(indicatorKey) ? indicatorKey : 'erodibilidade';
   const indicator = INDICATORS[activeKey];
 
@@ -130,7 +151,7 @@ export default function ProjectEnvironmentModal({ project, erosions = [], onClos
         ...presentSoils.map((s) => ({ color: soilColor(s), label: soilName(s) })),
         { color: '#0f172a', label: 'erosão cadastrada', shape: 'triangle' },
       ],
-      notes: [indicator.nota, SOURCES].filter(Boolean),
+      notes: [indicator.nota, activeKey === 'chuva' ? rainNote(state.rain) : null, SOURCES].filter(Boolean),
     });
   };
   const fileMeta = {
@@ -305,6 +326,9 @@ export default function ProjectEnvironmentModal({ project, erosions = [], onClos
             </span>
           </div>
           <p className="m-0 text-xs text-slate-500">{indicator.nota}</p>
+          {activeKey === 'chuva' && rainNote(state.rain) ? (
+            <p className="m-0 text-xs text-slate-500" data-testid="environment-rain-note">{rainNote(state.rain)}</p>
+          ) : null}
 
           {ranking.length ? (
             <div className="flex flex-col gap-2" data-testid="environment-risk-ranking">
