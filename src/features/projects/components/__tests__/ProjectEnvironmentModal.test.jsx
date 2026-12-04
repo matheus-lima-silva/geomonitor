@@ -1,0 +1,127 @@
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('react-leaflet', () => ({
+  MapContainer: ({ children }) => <div data-testid="map">{children}</div>,
+  TileLayer: ({ url }) => <span data-testid="tile" data-url={url} />,
+  LayersControl: Object.assign(({ children }) => <div>{children}</div>, {
+    BaseLayer: ({ children, name }) => <div data-testid="base-layer" data-name={name}>{children}</div>,
+  }),
+  CircleMarker: ({ children }) => <div data-testid="erosion-marker">{children}</div>,
+  Polyline: ({ pathOptions }) => <span data-testid="segment" data-color={pathOptions?.color} />,
+  Popup: ({ children }) => <div>{children}</div>,
+  useMap: () => null,
+}));
+
+const service = vi.hoisted(() => ({ listTowerEnvironment: vi.fn() }));
+vi.mock('../../services/towerEnvironmentService', () => service);
+
+import ProjectEnvironmentModal from '../ProjectEnvironmentModal';
+import { CLASS_COLORS } from '../../utils/environmentProfile';
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+const project = {
+  id: 'BFLCHP',
+  nome: 'Baixada Fluminense - Cachoeira Paulista',
+  torresCoordenadas: [
+    { numero: '0', latitude: '-22.634', longitude: '-45.034' },
+    { numero: '1', latitude: '-22.633', longitude: '-45.020' },
+    { numero: '2', latitude: '-22.630', longitude: '-45.010' },
+  ],
+};
+const ENV = [
+  { towerNumber: '0', elevacaoM: 570, declividadeMediaGraus: 4, solo: { k: 0.009, classeErodibilidade: 'Baixa', ibge: { ordem: 'LATOSSOLO' } }, rusle: { classe: 'moderada', perdaSoloIndice: 9 }, drenagem: { distanciaM: 300, solapamento: { classe: 'baixa' } } },
+  { towerNumber: '1', elevacaoM: 600, declividadeMediaGraus: 18, solo: { k: 0.032, classeErodibilidade: 'Alta', ibge: { ordem: 'ARGISSOLO' } }, rusle: { classe: 'muito_alta', perdaSoloIndice: 70 }, drenagem: { distanciaM: 30, solapamento: { classe: 'alta' } } },
+  { towerNumber: '2', elevacaoM: 480, declividadeMediaGraus: 9, solo: { k: 0.032, classeErodibilidade: 'Alta', ibge: { ordem: 'ARGISSOLO' } }, drenagem: { distanciaM: 90, solapamento: { classe: 'moderada' } } },
+];
+const EROSIONS = [{ id: 'ERS-1', projetoId: 'BFLCHP', torreRef: '1', tiposFeicao: ['ravina'] }];
+
+async function flush() {
+  await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+}
+
+describe('ProjectEnvironmentModal', () => {
+  let container;
+  let root;
+
+  beforeEach(() => {
+    service.listTowerEnvironment.mockReset();
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  it('mostra mapa, perfil, cobertura e resumo por solo com as erosoes', async () => {
+    service.listTowerEnvironment.mockResolvedValue(ENV);
+    act(() => root.render(<ProjectEnvironmentModal project={project} erosions={EROSIONS} onClose={() => {}} />));
+    expect(container.querySelector('[data-testid="environment-loading"]')).not.toBeNull();
+    await flush();
+    expect(service.listTowerEnvironment).toHaveBeenCalledWith('BFLCHP');
+    expect(container.querySelector('[data-testid="environment-profile-chart"]')).not.toBeNull();
+    expect(container.querySelectorAll('[data-testid="segment"]')).toHaveLength(2);
+    expect(container.querySelectorAll('[data-testid="erosion-marker"]')).toHaveLength(1);
+    const camadas = [...container.querySelectorAll('[data-testid="base-layer"]')].map((l) => l.getAttribute('data-name'));
+    expect(camadas).toEqual(['Topográfico', 'Satélite']);
+    expect([...container.querySelectorAll('[data-testid="tile"]')].some((t) => t.getAttribute('data-url').includes('World_Imagery'))).toBe(true);
+    expect(container.textContent).toContain('ERS-1: ravina');
+    const cov = container.querySelector('[data-testid="environment-coverage"]').textContent;
+    expect(cov).toContain('3 torres');
+    expect(cov).toContain('RUSLE em 2');
+    expect(cov).toContain('1 torre(s) com erosão cadastrada');
+    const resumo = container.querySelector('[data-testid="environment-soil-summary"]').textContent;
+    expect(resumo).toContain('Argissolo');
+    expect(resumo).toContain('0.032');
+    expect(resumo).toContain('Latossolo');
+  });
+
+  it('trocar o indicador muda as cores do mapa e a legenda', async () => {
+    service.listTowerEnvironment.mockResolvedValue(ENV);
+    act(() => root.render(<ProjectEnvironmentModal project={project} erosions={[]} onClose={() => {}} />));
+    await flush();
+    const cores = () => [...container.querySelectorAll('[data-testid="segment"]')].map((s) => s.getAttribute('data-color'));
+    expect(cores()).toEqual([CLASS_COLORS.baixa, CLASS_COLORS.alta]);
+    const select = container.querySelector('#environment-indicator');
+    act(() => {
+      select.value = 'solapamento';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(cores()).toEqual([CLASS_COLORS.baixa, CLASS_COLORS.alta]);
+    expect(container.querySelector('[data-testid="environment-legend"]').textContent).toContain('Solapamento de margem');
+    act(() => {
+      select.value = 'rusle';
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(cores()).toEqual([CLASS_COLORS.moderada, CLASS_COLORS.muito_alta]);
+    expect(container.querySelector('[data-testid="environment-rusle-warning"]').textContent).toContain('falta em 1 torre');
+  });
+
+  it('sem meio fisico calculado mostra o aviso, e erro permite tentar de novo', async () => {
+    service.listTowerEnvironment.mockResolvedValueOnce([]);
+    act(() => root.render(<ProjectEnvironmentModal project={project} onClose={() => {}} />));
+    await flush();
+    expect(container.textContent).toContain('Meio físico ainda não calculado');
+
+    service.listTowerEnvironment.mockRejectedValueOnce(new Error('rede fora'));
+    act(() => root.render(<ProjectEnvironmentModal project={{ ...project, id: 'OUTRO' }} onClose={() => {}} />));
+    await flush();
+    expect(container.textContent).toContain('rede fora');
+    service.listTowerEnvironment.mockResolvedValueOnce(ENV);
+    const retry = [...container.querySelectorAll('button')].find((b) => b.textContent.includes('Tentar de novo'));
+    act(() => retry.click());
+    await flush();
+    expect(container.querySelector('[data-testid="environment-profile-chart"]')).not.toBeNull();
+  });
+
+  it('sem empreendimento nao renderiza nada', () => {
+    act(() => root.render(<ProjectEnvironmentModal project={null} onClose={() => {}} />));
+    expect(container.innerHTML).toBe('');
+    expect(service.listTowerEnvironment).not.toHaveBeenCalled();
+  });
+});
