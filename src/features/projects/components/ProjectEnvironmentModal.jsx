@@ -103,9 +103,10 @@ export default function ProjectEnvironmentModal({ project, erosions = [], onClos
     setFocus(null);
     setRange(null);
     // risco e chuva sao opcionais: sem eles a ilustracao continua com os outros indicadores
-    const risk = listTowerRisk(projectId).catch(() => ({ items: [], model: null }));
-    const rain = listRainAlerts(projectId).catch(() => null);
-    Promise.all([listTowerEnvironment(projectId), risk, rain])
+    // o empreendimento vai inteiro: os services seguem os _links que ele anuncia
+    const risk = listTowerRisk(project).catch(() => ({ items: [], model: null }));
+    const rain = listRainAlerts(project).catch(() => null);
+    Promise.all([listTowerEnvironment(project), risk, rain])
       .then(([items, r, chuva]) => setState({ status: 'ready', items, risk: r.items, rain: chuva, model: r.model, error: '' }))
       .catch((error) => setState({ status: 'error', items: [], risk: [], rain: null, model: null, error: error?.message || 'Falha ao carregar o meio físico.' }));
   };

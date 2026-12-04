@@ -41,6 +41,29 @@ describe('towerEnvironmentService', () => {
     vi.mocked(fetchWithHateoas).mockResolvedValue({});
     expect(await listTowerRisk('X')).toEqual({ items: [], model: null });
   });
+  it('com o empreendimento em maos, segue _links.towerRisk e _links.rainAlerts', async () => {
+    const project = {
+      id: 'ARAPCA',
+      _links: {
+        towerRisk: { href: 'http://interno:8080/api/projects/ARAPCA/tower-risk', method: 'GET' },
+        rainAlerts: { href: 'http://interno:8080/api/tower-risk/rain-alerts?projectId=ARAPCA', method: 'GET' },
+      },
+    };
+    vi.mocked(fetchWithHateoas).mockResolvedValue({ data: [] });
+    await listTowerRisk(project);
+    expect(fetchWithHateoas).toHaveBeenLastCalledWith({ href: 'http://api/api/projects/ARAPCA/tower-risk', method: 'GET' });
+    vi.mocked(fetchWithHateoas).mockResolvedValue({ data: {} });
+    await listRainAlerts(project);
+    // a query do link (filtro do empreendimento) sobrevive a troca de host
+    expect(fetchWithHateoas).toHaveBeenLastCalledWith({ href: 'http://api/api/tower-risk/rain-alerts?projectId=ARAPCA', method: 'GET' });
+  });
+  it('empreendimento sem os links cai na URL montada pelo id', async () => {
+    vi.mocked(fetchWithHateoas).mockResolvedValue({});
+    await listTowerRisk({ id: 'ARAPCA' });
+    expect(fetchWithHateoas).toHaveBeenLastCalledWith({ href: 'http://api/projects/ARAPCA/tower-risk', method: 'GET' });
+    await listRainAlerts({ id: 'ARAPCA' });
+    expect(fetchWithHateoas).toHaveBeenLastCalledWith({ href: 'http://api/tower-risk/rain-alerts?projectId=ARAPCA', method: 'GET' });
+  });
   it('busca o panorama de risco de todas as linhas', async () => {
     const data = { projects: [{ projectId: 'ARAPCA' }], top: [{ towerNumber: '12' }], points: [['ARAPCA', '12', -22, -44, 0.4, 'muito_alta']] };
     vi.mocked(fetchWithHateoas).mockResolvedValue({ data, model: { version: 'v1' } });

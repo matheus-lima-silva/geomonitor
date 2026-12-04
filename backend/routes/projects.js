@@ -8,7 +8,8 @@ const { resolveApiBaseUrl } = require('../utils/hateoas');
  * o frontend descobre as URLs por aqui em vez de monta-las.
  */
 function projectSubresourceLinks(req, project) {
-    const base = `${resolveApiBaseUrl(req)}/projects/${encodeURIComponent(project.id)}`;
+    const api = resolveApiBaseUrl(req);
+    const base = `${api}/projects/${encodeURIComponent(project.id)}`;
     return {
         reportDefaults: { href: `${base}/report-defaults`, method: 'GET' },
         updateReportDefaults: { href: `${base}/report-defaults`, method: 'PUT' },
@@ -21,6 +22,9 @@ function projectSubresourceLinks(req, project) {
         previewAccesses: { href: `${base}/accesses/preview`, method: 'POST' },
         createAccesses: { href: `${base}/accesses`, method: 'POST' },
         towerEnvironment: { href: `${base}/tower-environment`, method: 'GET' },
+        towerRisk: { href: `${base}/tower-risk`, method: 'GET' },
+        // Chuva x risco e uma colecao global filtrada pelo empreendimento.
+        rainAlerts: { href: `${api}/tower-risk/rain-alerts?projectId=${encodeURIComponent(project.id)}`, method: 'GET' },
     };
 }
 
