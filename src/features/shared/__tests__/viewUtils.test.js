@@ -55,3 +55,17 @@ describe('viewUtils erosion validation', () => {
     expect(criticalityInput.dimensionamento).toBe('Reconformar 8 m de talude e prever drenagem superficial.');
   });
 });
+
+describe('viewUtils numeric zero', () => {
+  it('mantem 0 numerico em distancia e profundidade', () => {
+    const technical = normalizeErosionTechnicalFields({ distanciaEstruturaMetros: 0, profundidadeMetros: 0 });
+    expect(technical.distanciaEstruturaMetros).toBe(0);
+    expect(technical.profundidadeMetros).toBe(0);
+  });
+
+  it('continua devolvendo null para vazio e numero nao finito', () => {
+    const technical = normalizeErosionTechnicalFields({ distanciaEstruturaMetros: '', profundidadeMetros: Number.POSITIVE_INFINITY });
+    expect(technical.distanciaEstruturaMetros).toBeNull();
+    expect(technical.profundidadeMetros).toBeNull();
+  });
+});

@@ -1,6 +1,7 @@
 const { erosionSaveSchema, erosionSimulateSchema } = require('../../schemas/erosionSchemas');
 const {
     normalizeErosionTechnicalFields,
+    validateErosionTechnicalFields,
     buildCriticalityInputFromErosion,
 } = require('../../utils/erosionUtils_dist');
 
@@ -194,5 +195,31 @@ describe('erosionDataSchema campos numericos em branco (null)', () => {
             meta: { rulesConfig: {} },
         });
         expect(result.success).toBe(true);
+    });
+});
+
+describe('campos numericos tecnicos com zero', () => {
+    const base = {
+        tiposFeicao: ['ravina'],
+        localContexto: { localTipo: 'via_acesso_exclusiva', estruturaProxima: 'acesso', exposicao: 'faixa_servidao' },
+    };
+
+    it('aceita distancia 0 enviada como numero (erosao no leito do acesso)', () => {
+        const result = validateErosionTechnicalFields({ ...base, distanciaEstruturaMetros: 0 });
+        expect(result.ok).toBe(true);
+        expect(result.value.distanciaEstruturaMetros).toBe(0);
+    });
+
+    it('trata 0 numerico igual a "0" texto', () => {
+        const fromNumber = normalizeErosionTechnicalFields({ ...base, distanciaEstruturaMetros: 0, profundidadeMetros: 0 });
+        const fromText = normalizeErosionTechnicalFields({ ...base, distanciaEstruturaMetros: '0', profundidadeMetros: '0' });
+        expect(fromNumber.distanciaEstruturaMetros).toBe(0);
+        expect(fromNumber.profundidadeMetros).toBe(0);
+        expect(fromNumber.distanciaEstruturaMetros).toBe(fromText.distanciaEstruturaMetros);
+    });
+
+    it('continua rejeitando numero nao finito', () => {
+        const result = validateErosionTechnicalFields({ ...base, distanciaEstruturaMetros: Number.NaN });
+        expect(result.ok).toBe(false);
     });
 });

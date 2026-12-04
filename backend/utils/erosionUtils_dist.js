@@ -190,6 +190,7 @@ function normalizeBoolean(value) {
   return ["sim", "true", "1", "yes", "y"].includes(normalized);
 }
 function parseDecimal(value) {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
   const normalized = normalizeText(value).replace(",", ".");
   if (!normalized) return null;
   const parsed = Number(normalized);

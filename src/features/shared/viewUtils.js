@@ -193,6 +193,9 @@ function normalizeBoolean(value) {
 }
 
 function parseDecimal(value) {
+    // Numero chega direto (script, calculo automatico): normalizeText(0) vira ''
+    // e o 0 legitimo (erosao no leito do acesso) era rejeitado como invalido.
+    if (typeof value === 'number') return Number.isFinite(value) ? value : null;
     const normalized = normalizeText(value).replace(',', '.');
     if (!normalized) return null;
     const parsed = Number(normalized);
