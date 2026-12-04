@@ -11,12 +11,12 @@ import {
 } from 'recharts';
 import {
   CircleMarker,
-  LayersControl,
   MapContainer,
   Popup,
-  TileLayer,
   useMap,
 } from 'react-leaflet';
+import MapBaseLayers from '../components/map/MapBaseLayers';
+import CooperativeWheelZoom from '../components/map/CooperativeWheelZoom';
 import AppIcon from '../components/AppIcon';
 import { Badge, Card } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
@@ -815,20 +815,8 @@ function DashboardMonitoring({ viewModel, pendingProjects, now, onCriticalityBar
             style={{ width: '100%', height: '100%' }}
           >
             <DashboardHeatMapViewport heatPoints={heatPoints} mapHeight={heatMapHeight} />
-            <LayersControl position="topright">
-              <LayersControl.BaseLayer checked name="Mapa padrão">
-                <TileLayer
-                  attribution="&copy; OpenStreetMap contributors"
-                  url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                />
-              </LayersControl.BaseLayer>
-              <LayersControl.BaseLayer name="Relevo">
-                <TileLayer
-                  attribution="Map data: &copy; OpenTopoMap contributors, SRTM | &copy; OpenStreetMap contributors"
-                  url="https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png"
-                />
-              </LayersControl.BaseLayer>
-            </LayersControl>
+            <MapBaseLayers defaultLayer="osm" />
+            <CooperativeWheelZoom />
             {heatPoints.map((point) => (
               <CircleMarker
                 key={`heat-point-${point.id}-${point.latitude}-${point.longitude}`}

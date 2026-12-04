@@ -261,7 +261,7 @@ describe('ErosionFormModal', () => {
     expect(container.textContent).toContain('Foto RPH-7 (GPS)');
     // Camadas base: satelite (padrao), relevo e OSM.
     const layers = [...container.querySelectorAll('[data-layer]')].map((el) => el.getAttribute('data-layer'));
-    expect(layers).toEqual(['Satélite', 'Relevo', 'Mapa (OSM)']);
+    expect(layers).toEqual(['Satélite', 'Topográfico', 'Relevo', 'Mapa (OSM)']);
   });
 
   it('sugere a torre mais proxima do ponto quando difere da escolhida', () => {

@@ -93,7 +93,7 @@ describe('ProjectEnvironmentModal', () => {
     expect(container.querySelectorAll('[data-testid="segment"]')).toHaveLength(2);
     expect(container.querySelectorAll('[data-testid="erosion-marker"]')).toHaveLength(1);
     const camadas = [...container.querySelectorAll('[data-testid="base-layer"]')].map((l) => l.getAttribute('data-name'));
-    expect(camadas).toEqual(['Topográfico', 'Satélite']);
+    expect(camadas).toEqual(['Satélite', 'Topográfico', 'Relevo', 'Mapa (OSM)']);
     expect([...container.querySelectorAll('[data-testid="tile"]')].some((t) => t.getAttribute('data-url').includes('World_Imagery'))).toBe(true);
     expect(container.textContent).toContain('ERS-1: ravina');
     const cov = container.querySelector('[data-testid="environment-coverage"]').textContent;

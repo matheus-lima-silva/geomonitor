@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CircleMarker,
-  LayersControl,
   MapContainer,
   Polyline,
   Popup,
-  TileLayer,
   useMap,
 } from 'react-leaflet';
+import MapBaseLayers from '../../../components/map/MapBaseLayers';
+import CooperativeWheelZoom from '../../../components/map/CooperativeWheelZoom';
 import AppIcon from '../../../components/AppIcon';
 import {
   Badge, Button, Checkbox, ConfirmDeleteModal, EmptyState, IconButton, Modal, Select,
@@ -427,16 +427,10 @@ export default function ProjectAccessesModal({ project, onClose }) {
 
         <div className="lg:col-span-3 flex flex-col gap-2">
           <div className="rounded-xl border border-slate-200 overflow-hidden" style={{ height: 460 }}>
-            <MapContainer center={towers[0] ? [towers[0].lat, towers[0].lng] : [-15.79, -47.88]} zoom={12} maxZoom={19} preferCanvas scrollWheelZoom style={{ width: '100%', height: '100%' }}>
+            <MapContainer center={towers[0] ? [towers[0].lat, towers[0].lng] : [-15.79, -47.88]} zoom={12} maxZoom={19} preferCanvas scrollWheelZoom={false} style={{ width: '100%', height: '100%' }}>
               <FitToLines lines={fitLines} fitKey={`${fitKey}-${selectedId || ''}`} />
-              <LayersControl position="topright">
-                <LayersControl.BaseLayer checked name="Satélite">
-                  <TileLayer attribution="Imagens: Esri, Maxar, Earthstar Geographics | Vias: &copy; OpenStreetMap contributors" url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" maxZoom={19} maxNativeZoom={18} />
-                </LayersControl.BaseLayer>
-                <LayersControl.BaseLayer name="Mapa (OSM)">
-                  <TileLayer attribution="&copy; OpenStreetMap contributors" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" maxZoom={19} />
-                </LayersControl.BaseLayer>
-              </LayersControl>
+              <MapBaseLayers defaultLayer="satelite" />
+              <CooperativeWheelZoom />
               {towers.map((t) => (
                 <CircleMarker key={t.numero} center={[t.lat, t.lng]} radius={3} pathOptions={{ color: '#0f172a', fillColor: '#f59e0b', fillOpacity: 0.9, weight: 1 }}>
                   <Popup>{formatTowerLabel(t.numero)}</Popup>

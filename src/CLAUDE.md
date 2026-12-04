@@ -101,6 +101,13 @@ Se o alias nao existir, **adicionar ao `AppIcon.jsx`** (importar de `lucide-reac
 
 Tamanhos: `w-4 h-4` (inline em texto), `w-5 h-5` (botoes), `w-6 h-6` (enfase). Nunca `width={16}` inline — sempre classes Tailwind.
 
+## 10b. Mapas Leaflet: `components/map/`
+
+- **Camadas de fundo**: sempre `<MapBaseLayers />` de [components/map/MapBaseLayers.jsx](components/map/MapBaseLayers.jsx), nunca `TileLayer`/`LayersControl` montados a mao. Catalogo unico (`BASE_LAYERS`): Satelite e Topografico (Esri), Relevo (OpenTopoMap), Mapa (OSM). Props: `layers` (escolha e ordem; com uma so, sem seletor), `defaultLayer`. Camada nova entra no catalogo (e na CSP), nao no componente da tela.
+- **Roda do mouse**: mapa dentro de modal ou pagina rolavel usa `scrollWheelZoom={false}` + `<CooperativeWheelZoom />` ([components/map/CooperativeWheelZoom.jsx](components/map/CooperativeWheelZoom.jsx)): a roda rola a pagina, Ctrl/Cmd + roda aproxima, com aviso sobre o mapa. Pinca (trackpad e toque) continua.
+- **Muitos pontos** (milhares): desenhar em canvas por uma camada imperativa (`L.canvas` + `L.circleMarker`), nao um `CircleMarker` React por ponto. Exemplo: `RiskPointsLayer` em [features/projects/components/LineRiskOverview.jsx](features/projects/components/LineRiskOverview.jsx).
+- Cores de linhas e pontos ficam em constantes do util da feature (SVG/Leaflet nao usam classes Tailwind).
+
 ## 11. Testes sao obrigatorios
 
 Vitest. Toda mudanca de componente, hook, service ou util precisa de teste novo ou atualizacao.
@@ -140,4 +147,4 @@ Vitest. Toda mudanca de componente, hook, service ou util precisa de teste novo 
 
 Ao adicionar novo primitive em `components/ui/`, novo token Tailwind, novo hook global, novo alias em `AppIcon.jsx` ou nova convencao UX, **atualizar este arquivo no mesmo PR** e bumpar a data do rodape. Ao concluir refatoracao UI grande, adicionar entrada em `../docs/ui/ui-audit-report.md`. Revisar integralmente a cada trimestre (audit comparando com estado do codigo). Ver secao "Manutencao dos documentos" do plano arquitetural em `.claude/plans/jazzy-tinkering-cocke.md`.
 
-> Ultima revisao: 2026-12-03.
+> Ultima revisao: 2026-12-04.

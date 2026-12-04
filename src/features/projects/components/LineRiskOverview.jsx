@@ -5,7 +5,9 @@
 // entre elas. Mapa em canvas: sao dezenas de milhares de pontos.
 import { useEffect, useMemo, useState } from 'react';
 import L from 'leaflet';
-import { LayersControl, MapContainer, TileLayer, useMap } from 'react-leaflet';
+import { MapContainer, useMap } from 'react-leaflet';
+import MapBaseLayers from '../../../components/map/MapBaseLayers';
+import CooperativeWheelZoom from '../../../components/map/CooperativeWheelZoom';
 import AppIcon from '../../../components/AppIcon';
 import { Badge, Button, Card, EmptyState, Skeleton } from '../../../components/ui';
 import { listRainAlerts, listTowerRiskOverview } from '../services/towerEnvironmentService';
@@ -215,17 +217,8 @@ export default function LineRiskOverview({ loader = listTowerRiskOverview, rainL
         <div className="flex flex-col gap-2">
           <div className="h-[360px] overflow-hidden rounded-lg border border-slate-200" data-testid="line-risk-map">
             <MapContainer center={[-22, -45]} zoom={6} scrollWheelZoom={false} preferCanvas className="h-full w-full">
-              <LayersControl position="topright">
-                <LayersControl.BaseLayer checked name="Mapa padrão">
-                  <TileLayer attribution="&copy; OpenStreetMap contributors" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
-                </LayersControl.BaseLayer>
-                <LayersControl.BaseLayer name="Relevo">
-                  <TileLayer
-                    attribution="Map data: &copy; OpenTopoMap contributors, SRTM | &copy; OpenStreetMap contributors"
-                    url="https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png"
-                  />
-                </LayersControl.BaseLayer>
-              </LayersControl>
+              <MapBaseLayers defaultLayer="osm" />
+              <CooperativeWheelZoom />
               <RiskPointsLayer points={mapPoints} fitKey={selected || 'all'} />
             </MapContainer>
           </div>
