@@ -184,9 +184,9 @@ function buildTools(deps) {
         },
         {
             name: 'gm_torres_criticas',
-            description: 'Ranking de torres por suscetibilidade a erosao (RUSLE, indice relativo) ou por risco de solapamento de margem (distancia ao curso d\'agua e porte do rio). Pode filtrar por empreendimento e classe.',
+            description: 'Ranking de torres por risco de erosao do modelo estatistico (probabilidade calibrada nas vistorias, percentil na linha e motivos), por suscetibilidade (RUSLE, indice relativo) ou por risco de solapamento de margem (distancia ao curso d\'agua e porte do rio). Pode filtrar por empreendimento e classe.',
             inputSchema: {
-                indicador: z.enum(['rusle', 'solapamento']).describe('rusle (erosao laminar/sulcos pela chuva) ou solapamento (erosao de margem de curso d\'agua)'),
+                indicador: z.enum(['risco', 'rusle', 'solapamento']).describe('risco (modelo da Fase 7: probabilidade de erosao, percentil na linha e motivos), rusle (erosao laminar/sulcos pela chuva) ou solapamento (erosao de margem de curso d\'agua)'),
                 empreendimento: z.string().min(2).max(20).optional().describe('Sigla; sem ela, todas as linhas'),
                 classe: z.enum(RUSLE_CLASSES).optional().describe('So torres desta classe'),
                 limite: z.number().int().min(1).max(200).optional().describe('Quantidade (padrao 30)'),
@@ -201,9 +201,18 @@ function buildTools(deps) {
                         latitude: num(r.latitude),
                         longitude: num(r.longitude),
                         classe: r.classe,
+                        ...(indicador === 'risco' ? {
+                            probabilidade: num(r.probabilidade),
+                            percentilNaLinha: num(r.percentil_linha),
+                            motivos: r.motivos || [],
+                            modelo: r.model_version,
+                        } : {}),
                         ...(indicador === 'solapamento'
                             ? { motivo: r.motivo, distanciaM: num(r.distancia_m), strahler: num(r.strahler), curso: r.curso || null }
-                            : { indice: num(r.indice), uso: r.uso, declividadeGraus: num(r.declividade) }),
+                            : {}),
+                        ...(indicador === 'rusle'
+                            ? { indice: num(r.indice), uso: r.uso, declividadeGraus: num(r.declividade) }
+                            : {}),
                     })),
                 };
             },

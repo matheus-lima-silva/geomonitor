@@ -97,6 +97,21 @@ async function getPointContext(lat, lon, raioM = 500) {
 /** Ranking de torres por RUSLE (indice) ou por risco de solapamento (classe e distancia). */
 async function listCriticalTowers({ projectId = null, indicador = 'rusle', classe = null, limite = 50 }) {
     const id = projectId ? normalizeText(projectId).toUpperCase() : null;
+    if (indicador === 'risco') {
+        const risco = await postgresStore.query(
+            `
+                SELECT tr.project_id, tr.tower_number, te.latitude, te.longitude, tr.classe, tr.probabilidade,
+                       tr.percentil_linha, tr.motivos, tr.model_version
+                FROM tower_risk tr
+                LEFT JOIN tower_environment te ON te.project_id = tr.project_id AND te.tower_number = tr.tower_number
+                WHERE ($1::text IS NULL OR upper(tr.project_id) = $1)
+                  AND ($2::text IS NULL OR tr.classe = $2)
+                ORDER BY tr.probabilidade DESC
+                LIMIT $3`,
+            [id, classe, limite],
+        );
+        return risco.rows;
+    }
     const porRusle = indicador !== 'solapamento';
     const result = await postgresStore.query(
         porRusle

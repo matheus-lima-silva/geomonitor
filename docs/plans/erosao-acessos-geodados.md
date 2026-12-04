@@ -103,11 +103,24 @@ Recorte na area dos lotes (bbox dos empreendimentos + 5 km). Rasters em COG no M
 
 ## Fase 4 — Atributos por torre e por acesso
 
-**Status (2026-11-27)**: parte por torre feita em `feat/erosao-fase3-meio-fisico` — migracao `0033` (`tower_environment`), `scripts/computeTowerEnvironment.js` (raio 50 m, retomada), `GET /api/projects/:id/tower-environment`. ARAPCA (426 torres) calculada em ~3 min; carga de todas as 22.752 torres rodando em producao. Observacao: com relevo de 30 m a declividade e a do terreno em volta, nao a da parede da erosao (ARAPCA T104: 9,5 graus no DEM x 17,5 medidos em campo). Pendente: atributos ao longo dos acessos. Feito depois: solo/K/R (Fase 6) e a ilustracao "Meio fisico" no card do empreendimento (`ProjectEnvironmentModal`, dez/2026): mapa (topografico ou satelite), perfil, K/RUSLE/solapamento/declividade por torre, erosoes e resumo por solo.
+**Status (2026-11-27)**: parte por torre feita em `feat/erosao-fase3-meio-fisico` — migracao `0033` (`tower_environment`), `scripts/computeTowerEnvironment.js` (raio 50 m, retomada), `GET /api/projects/:id/tower-environment`. ARAPCA (426 torres) calculada em ~3 min; carga de todas as 22.752 torres rodando em producao. Observacao: com relevo de 30 m a declividade e a do terreno em volta, nao a da parede da erosao (ARAPCA T104: 9,5 graus no DEM x 17,5 medidos em campo). Pendente: atributos ao longo dos acessos. Feito depois: solo/K/R (Fase 6) e a ilustracao do meio fisico (secao 4b).
 
 - Tabela `tower_environment` (projeto + numero da torre + payload + fontes + data), calculada pelo worker num buffer de ~50 m da torre e ao longo dos trechos de terra/acesso: altitude, declividade media/maxima, orientacao, curvatura, LS, indice topografico de umidade, classe de solo, textura, K, R, uso atual e mudanca em 5 anos, distancia a drenagem, perfil de rampa do acesso.
 - API `GET /projects/:id/tower-environment` e `POST` de recalculo.
 - Aba "Meio fisico" no empreendimento.
+
+### 4b. Ilustracao do meio fisico ao longo da linha
+
+Pedido do usuario (dez/2026), depois da figura da erodibilidade da BFLCHP gerada fora do sistema: ver a mesma ilustracao de dentro do cadastro do empreendimento. E a vitrine das Fases 4 a 8: cada atributo, indice ou risco por torre que entra no plano aparece aqui.
+
+**Status (2026-12-03)**: feito no PR #82 — botao "Meio fisico" no card do empreendimento (com KML), modal `ProjectEnvironmentModal`:
+
+- Mapa com camadas Topografico e Satelite (Esri), linha colorida pelo indicador escolhido e erosoes cadastradas como marcadores.
+- Perfil ao longo da linha (`EnvironmentProfileChart`, SVG): elevacao com os trechos de solo ao fundo, barras do indicador por torre, faixas de solo, RUSLE e solapamento, erosoes como linhas tracejadas.
+- Indicadores: erodibilidade (K), RUSLE, solapamento de margem e declividade; legenda, cobertura dos dados e resumo por classe de solo (K mediano, declividade, % RUSLE alta, erosoes).
+- Fase 7 (PR #83): indicador "Risco de erosao (modelo)", o padrao quando ha risco calculado, e a lista "Torres prioritarias para vistoria" com os motivos (clique centraliza o mapa). A linha deixa de ligar torres a mais de 3 km (torre "0A" da ARAPCA).
+
+**Pendente**: exportar a ilustracao como imagem ou PDF (a figura original da BFLCHP era um PNG para relatorio; o modal hoje so mostra na tela); recorte por trecho (de/ate torre) para linhas longas; o risco dinamico da Fase 8 como indicador.
 
 ## Fase 5 — Sugestoes na ficha e seletor de torre
 
@@ -150,11 +163,27 @@ Nenhuma variante melhorou a AUC geral (diferencas de -0,01 a -0,03, IC95% cruzan
 - Ranking e mapa de calor ao lado da criticidade V3, sem substitui-la.
 - Validacao contra as erosoes cadastradas (AUC).
 
+Ranking e mapa por linha: atendidos pela ilustracao do meio fisico (secao 4b), que colore a linha e o perfil por indicador. Falta a visao de todas as linhas no Dashboard.
+
 ## Fase 7 — Modelo estatistico
 
 - Base de treino: torre x vistoria, rotulo com/sem erosao vindo das vistorias (excluir recalculos em lote, ~44% do historico de criticidade).
 - Regressao logistica e random forest com validacao cruzada por linha; saida em `tower_risk` (probabilidade + importancia dos fatores).
 - Comeca quando houver algumas centenas de torres vistoriadas.
+
+**Status (2026-12-03)**: feito em `feat/erosao-fase7-modelo-estatistico`. Base: uma linha por torre vistoriada ou com erosao cadastrada (as features do meio fisico sao fixas por torre, entao torre x vistoria nao acrescenta informacao), rotulo = `temErosao` em alguma vistoria ou erosao cadastrada; 326 torres, 283 com RUSLE, 52 com erosao, 21 empreendimentos (as com erosao concentradas em SIMRLE, BFLCHP, ANGZOE e IABIVP3). Exploracao (scikit-learn, validacao deixando um empreendimento de fora + bootstrap por empreendimento):
+
+| Modelo | AUC geral | AUC dentro do empreendimento |
+|---|---|---|
+| Indice RUSLE puro (sem ajuste) | 0,71 | 0,58 |
+| Logistica so com o indice RUSLE | 0,63 | 0,59 |
+| Logistica com todos os atributos (sem elevacao) | 0,63 | 0,56 |
+| Logistica com todos os atributos + elevacao | 0,69 | 0,63 |
+| Random forest (fatores) | 0,72 | 0,54 |
+
+A elevacao so ganha porque identifica a regiao (torres baixas = poucas linhas com muita erosao, coeficiente negativo) e por isso ficou de fora. Nenhum modelo ganha da RUSLE com seguranca: no bootstrap por empreendimento o melhor (logistica completa) ganha em 58% das reamostragens, e o random forest perde dentro da linha. Coeficientes instaveis (Argissolo com sinal negativo) confirmam que falta base. Logistica pura x random forest: com esta base a logistica foi igual ou melhor e e explicavel, entao o random forest nao entrou no codigo.
+
+Implementado: `utils/towerRisk.js` (logistica L2 por Newton, validacao deixando um empreendimento de fora, bootstrap com semente, regra de promocao, probabilidade, classe, percentil na linha e motivos), migracao `0038` (`risk_models`, `tower_risk`), `scripts/trainTowerRisk.js` (simula; `--apply` grava), `GET /api/projects/:id/tower-risk`, `gm_torres_criticas` com `indicador: risco` e, no modal "Meio fisico", o indicador de risco e a lista "Torres prioritarias para vistoria". **Regra de promocao**: o modelo completo so substitui o da RUSLE quando ganha dentro do empreendimento por 0,02 ou mais, nao perde mais de 0,01 no geral e ganha em 80% ou mais das reamostragens. Hoje fica a logistica so com a RUSLE (a probabilidade e o indice RUSLE calibrado: indice 5 = 9%, 50 = 23%, 200 = 38%). Classes: ate 10% baixa, 10-20% moderada, 20-30% alta, acima muito alta. Motivos: fatores da RUSLE bem acima da mediana do empreendimento (LS 1,5x, C 1,5x, K 1,3x, R 1,2x), erosao ja cadastrada e alerta de solapamento alto (fora do modelo, sem validacao). **Pendente**: rodar a migracao e o `--apply` em producao; treinar de novo a cada lote de vistorias (alvo: algumas centenas de torres com erosao em mais linhas); a RUSLE das 22.148 torres novas (espera o MapBiomas) libera o risco nelas.
 
 ## Fase 8 — Risco dinamico
 
