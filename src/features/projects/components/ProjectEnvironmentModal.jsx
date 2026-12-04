@@ -4,13 +4,18 @@ import {
 } from 'react-leaflet';
 import AppIcon from '../../../components/AppIcon';
 import {
-  Badge, Button, EmptyState, Modal, Select, Skeleton,
+  Badge, Button, EmptyState, Modal, RangeSlider, Select, Skeleton,
 } from '../../../components/ui';
+import { useOptionalToast } from '../../../context/ToastContext';
+import { triggerBlobDownload } from '../../reports/utils/reportUtils';
 import { listTowerEnvironment, listTowerRisk } from '../services/towerEnvironmentService';
 import EnvironmentProfileChart from './EnvironmentProfileChart';
 import {
   INDICATORS, buildProfileRows, classColor, coverage, erosionsByTower, lineSegments, rankByRisk, soilColor, soilSegments, summarizeBySoil,
 } from '../utils/environmentProfile';
+import { buildFigureSvg, figureFileName, svgToPngBlob } from '../utils/environmentFigure';
+
+const SOURCES = 'Fontes: Embrapa Solos 2024 (erodibilidade, CC BY-NC), IBGE Pedologia 1:250.000, Copernicus DEM GLO-30, MapBiomas Col. 11, REDB-BR, ANA BHO 6. Índices relativos, para priorizar vistorias.';
 
 const TIPO_LABELS = {
   laminar: 'laminar', sulco: 'sulco', ravina: 'ravina', vocoroca: 'voçoroca', movimento_massa: 'movimento de massa',
@@ -61,7 +66,10 @@ export default function ProjectEnvironmentModal({ project, erosions = [], onClos
   const [state, setState] = useState({ status: 'idle', items: [], risk: [], model: null, error: '' });
   const [indicatorKey, setIndicatorKey] = useState('risco');
   const [focus, setFocus] = useState(null);
+  const [range, setRange] = useState(null);
   const mapBoxRef = useRef(null);
+  const chartBoxRef = useRef(null);
+  const { show } = useOptionalToast();
   const focusTower = (r) => {
     setFocus({ latitude: r.latitude, longitude: r.longitude, numero: r.numero });
     mapBoxRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
@@ -72,6 +80,7 @@ export default function ProjectEnvironmentModal({ project, erosions = [], onClos
     if (!projectId) return;
     setState({ status: 'loading', items: [], risk: [], model: null, error: '' });
     setFocus(null);
+    setRange(null);
     // o risco e opcional: sem ele a ilustracao continua com os outros indicadores
     const risk = listTowerRisk(projectId).catch(() => ({ items: [], model: null }));
     Promise.all([listTowerEnvironment(projectId), risk])
@@ -81,11 +90,16 @@ export default function ProjectEnvironmentModal({ project, erosions = [], onClos
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(load, [projectId]);
 
-  const rows = useMemo(() => buildProfileRows(project, state.items, state.risk), [project, state.items, state.risk]);
+  const allRows = useMemo(() => buildProfileRows(project, state.items, state.risk), [project, state.items, state.risk]);
+  // Recorte por trecho (indices na ordem da linha). Sem recorte = linha inteira.
+  const lastIdx = Math.max(0, allRows.length - 1);
+  const [from, to] = range && range[1] <= lastIdx ? range : [0, lastIdx];
+  const isCropped = from > 0 || to < lastIdx;
+  const rows = useMemo(() => allRows.slice(from, to + 1), [allRows, from, to]);
   const erosionMap = useMemo(() => erosionsByTower(erosions, projectId), [erosions, projectId]);
   const segments = useMemo(() => soilSegments(rows), [rows]);
   const resumo = useMemo(() => summarizeBySoil(rows, erosionMap), [rows, erosionMap]);
-  const cov = useMemo(() => coverage(rows), [rows]);
+  const cov = useMemo(() => coverage(allRows), [allRows]);
   const ranking = useMemo(() => rankByRisk(rows, 15), [rows]);
   const segmentPairs = useMemo(() => lineSegments(rows), [rows]);
   const indicatorKeys = Object.keys(INDICATORS).filter((key) => key !== 'risco' || cov.comRisco > 0);
@@ -97,6 +111,45 @@ export default function ProjectEnvironmentModal({ project, erosions = [], onClos
   const erosionPoints = rows.filter((r) => erosionMap.has(r.numero));
   const presentClasses = indicator.classes.filter((c) => rows.some((r) => indicator.classOf(r) === c));
   const presentSoils = [...new Set(rows.map((r) => r.soloOrdem).filter(Boolean))];
+  const soilName = (s) => resumo.find((r) => r.ordem === s)?.label || s;
+  const trechoLabel = rows.length ? `Trecho T${rows[0].numero} a T${rows[rows.length - 1].numero}` : '';
+
+  // Figura para relatorio: perfil + titulo + trecho + legenda + fontes.
+  const buildFigure = () => {
+    const chart = chartBoxRef.current?.querySelector('svg');
+    if (!chart) return null;
+    return buildFigureSvg({
+      title: `Meio físico — ${project.nome || projectId}`,
+      subtitle: `${isCropped ? trechoLabel : `Linha inteira (${rows.length} torres)`} · Indicador: ${indicator.label}`,
+      chartViewBox: chart.getAttribute('viewBox'),
+      chartMarkup: chart.innerHTML,
+      legend: [
+        { heading: `${indicator.label}:` },
+        ...presentClasses.map((c) => ({ color: classColor(c), label: indicator.classLabels[c] })),
+        { heading: 'Solo:' },
+        ...presentSoils.map((s) => ({ color: soilColor(s), label: soilName(s) })),
+        { color: '#0f172a', label: 'erosão cadastrada', shape: 'triangle' },
+      ],
+      notes: [indicator.nota, SOURCES].filter(Boolean),
+    });
+  };
+  const fileMeta = {
+    projectId, from: isCropped ? rows[0]?.numero : null, to: isCropped ? rows[rows.length - 1]?.numero : null, indicatorKey: activeKey,
+  };
+  const exportSvg = () => {
+    const svg = buildFigure();
+    if (!svg) return;
+    triggerBlobDownload(figureFileName(fileMeta, 'svg'), new Blob([svg], { type: 'image/svg+xml' }));
+  };
+  const exportPng = async () => {
+    const svg = buildFigure();
+    if (!svg) return;
+    try {
+      triggerBlobDownload(figureFileName(fileMeta, 'png'), await svgToPngBlob(svg));
+    } catch (error) {
+      show(error?.message || 'Falha ao gerar a imagem.', 'error');
+    }
+  };
 
   return (
     <Modal
@@ -146,9 +199,38 @@ export default function ProjectEnvironmentModal({ project, erosions = [], onClos
               <Badge tone={cov.comRusle === cov.torres ? 'ok' : 'warning'}>{`RUSLE em ${cov.comRusle}`}</Badge>
               <Badge tone={cov.comDrenagem === cov.torres ? 'ok' : 'warning'}>{`Drenagem em ${cov.comDrenagem}`}</Badge>
               <Badge tone={cov.comRisco === cov.torres ? 'ok' : 'warning'}>{`Risco em ${cov.comRisco}`}</Badge>
-              <Badge tone="neutral">{`${erosionPoints.length} torre(s) com erosão cadastrada`}</Badge>
+              <Badge tone="neutral">{`${erosionPoints.length} torre(s) com erosão cadastrada${isCropped ? ' no trecho' : ''}`}</Badge>
+            </div>
+            <div className="ml-auto flex gap-2 pb-1">
+              <Button size="sm" variant="outline" onClick={exportPng}>
+                <AppIcon name="download" className="w-4 h-4" aria-hidden="true" />
+                Baixar PNG
+              </Button>
+              <Button size="sm" variant="ghost" onClick={exportSvg}>
+                <AppIcon name="download" className="w-4 h-4" aria-hidden="true" />
+                SVG
+              </Button>
             </div>
           </div>
+          {allRows.length > 2 ? (
+            <div className="flex flex-col gap-1" data-testid="environment-range">
+              <RangeSlider
+                label="Trecho (de/até torre)"
+                ariaLabel="Trecho da linha"
+                min={0}
+                max={lastIdx}
+                value={[from, to]}
+                onChange={setRange}
+                formatLabel={(i) => `T${allRows[i]?.numero ?? ''}`}
+              />
+              {isCropped ? (
+                <div className="flex items-center gap-2 text-xs text-slate-600">
+                  <span data-testid="environment-range-label">{`${trechoLabel} (${rows.length} de ${allRows.length} torres)`}</span>
+                  <Button size="sm" variant="ghost" onClick={() => setRange(null)}>Linha inteira</Button>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
           {cov.comRusle < cov.torres && (activeKey === 'rusle' || activeKey === 'risco') ? (
             <p className="m-0 text-xs text-warning" data-testid="environment-rusle-warning">
               {`A RUSLE ainda falta em ${cov.torres - cov.comRusle} torre(s): ela depende do uso do solo do MapBiomas, importado pelo Earth Engine.`}
@@ -174,7 +256,7 @@ export default function ProjectEnvironmentModal({ project, erosions = [], onClos
                   />
                 </LayersControl.BaseLayer>
               </LayersControl>
-              <FitToRows rows={rows} fitKey={projectId} />
+              <FitToRows rows={rows} fitKey={`${projectId}:${from}-${to}`} />
               <FocusTower focus={focus} />
               {segmentPairs.map(([a, b]) => (
                 <Polyline
@@ -198,7 +280,7 @@ export default function ProjectEnvironmentModal({ project, erosions = [], onClos
             </MapContainer>
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-white p-3">
+          <div ref={chartBoxRef} className="rounded-xl border border-slate-200 bg-white p-3">
             <EnvironmentProfileChart rows={rows} indicatorKey={activeKey} erosionMap={erosionMap} segments={segments} />
           </div>
 
@@ -214,7 +296,7 @@ export default function ProjectEnvironmentModal({ project, erosions = [], onClos
             {presentSoils.map((s) => (
               <span key={s} className="inline-flex items-center gap-1.5">
                 <svg width="14" height="14" aria-hidden="true"><rect width="14" height="14" rx="3" fill={soilColor(s)} /></svg>
-                {resumo.find((r) => r.ordem === s)?.label || s}
+                {soilName(s)}
               </span>
             ))}
             <span className="inline-flex items-center gap-1.5">
@@ -293,9 +375,7 @@ export default function ProjectEnvironmentModal({ project, erosions = [], onClos
               </tbody>
             </table>
           </div>
-          <p className="m-0 text-[11px] text-slate-400">
-            Fontes: Embrapa Solos 2024 (erodibilidade, CC BY-NC), IBGE Pedologia 1:250.000, Copernicus DEM GLO-30, MapBiomas Col. 11, REDB-BR, ANA BHO 6. Índices relativos, para priorizar vistorias.
-          </p>
+          <p className="m-0 text-[11px] text-slate-400">{SOURCES}</p>
         </div>
       ) : null}
     </Modal>
