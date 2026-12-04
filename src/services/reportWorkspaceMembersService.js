@@ -1,4 +1,5 @@
 import { API_BASE_URL, getAuthToken } from '../utils/serviceFactory';
+import { resolveLink } from '../utils/apiClient';
 
 /**
  * Service de membros de report-workspace. Expoe as tres operacoes do
@@ -58,11 +59,11 @@ export async function addWorkspaceMember(workspaceId, { userId, role }) {
   return result?.data || null;
 }
 
-export async function removeWorkspaceMember(workspaceId, userId) {
-  const encodedWs = encodeURIComponent(workspaceId);
-  const encodedUser = encodeURIComponent(userId);
-  await requestMembers(`${API_BASE_URL}/report-workspaces/${encodedWs}/members/${encodedUser}`, {
-    method: 'DELETE',
-  });
+// `member` aceita o membro listado (com `_links.delete`) ou so o userId.
+export async function removeWorkspaceMember(workspaceId, member) {
+  const userId = member && typeof member === 'object' ? member.userId : member;
+  const fallback = `${API_BASE_URL}/report-workspaces/${encodeURIComponent(workspaceId)}/members/${encodeURIComponent(userId)}`;
+  const link = resolveLink(member, 'delete', fallback, 'DELETE', API_BASE_URL);
+  await requestMembers(link.href, { method: link.method });
   return true;
 }

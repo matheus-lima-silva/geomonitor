@@ -86,6 +86,23 @@ describe('licenseConditionService', () => {
     expect(opts.method).toBe('DELETE');
   });
 
+  it('segue os _links da licenca e da condicionante, reescritos para API_BASE_URL', async () => {
+    globalThis.fetch.mockResolvedValue(mockOkJson({ data: [] }));
+    const license = {
+      id: 'LO-X',
+      _links: {
+        conditions: { href: 'http://interno:8080/api/licenses/LO-X/conditions', method: 'GET' },
+        replaceConditions: { href: 'http://interno:8080/api/licenses/LO-X/conditions', method: 'PUT' },
+      },
+    };
+    await listConditions(license);
+    expect(globalThis.fetch.mock.calls[0][0]).toBe('https://api.test/api/licenses/LO-X/conditions');
+    await bulkReplaceConditions(license, []);
+    expect(globalThis.fetch.mock.calls[1][1].method).toBe('PUT');
+    await updateCondition({ id: 'C1', _links: { update: { href: 'http://interno:8080/api/license-conditions/C1', method: 'PUT' } } }, { texto: 'x' });
+    expect(globalThis.fetch.mock.calls[2][0]).toBe('https://api.test/api/license-conditions/C1');
+  });
+
   it('erro HTTP propaga message + status + code da API', async () => {
     globalThis.fetch.mockResolvedValue({
       ok: false,

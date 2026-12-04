@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { verifyToken, requireActiveUser, requireEditor, requireAdmin } = require('../utils/authMiddleware');
 const { rulesConfigRepository } = require('../repositories');
-const { createResourceHateoasResponse } = require('../utils/hateoas');
+const { createResourceHateoasResponse, resolveApiBaseUrl } = require('../utils/hateoas');
 const { asyncHandler } = require('../utils/asyncHandler');
 const { validateBody } = require('../middleware/validate');
 const { rulesUpdateSchema } = require('../schemas/rulesSchemas');
@@ -17,7 +17,7 @@ function buildRulesResponse(req, data) {
         allowDelete: false,
         extraLinks: {
             importarFeriados: {
-                href: `${process.env.API_BASE_URL || `${req.protocol}://${req.get('host')}/api`}/rules/feriados/importar`,
+                href: `${resolveApiBaseUrl(req)}/rules/feriados/importar`,
                 method: 'GET',
             },
         },
@@ -27,7 +27,9 @@ function buildRulesResponse(req, data) {
 router.get('/', verifyToken, requireActiveUser, asyncHandler(async (req, res) => {
     const config = await rulesConfigRepository.get();
     if (!config) {
-        return res.status(200).json({ status: 'success', data: null });
+        // sem configuracao gravada: os links mostram como criar (PUT /rules)
+        const { _links } = buildRulesResponse(req, {});
+        return res.status(200).json({ status: 'success', data: null, _links });
     }
 
     return res.status(200).json({

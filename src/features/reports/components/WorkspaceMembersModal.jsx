@@ -143,7 +143,7 @@ export default function WorkspaceMembersModal({
         }
         setRemovingUserId(member.userId);
         try {
-            await removeWorkspaceMember(workspaceId, member.userId);
+            await removeWorkspaceMember(workspaceId, member);
             showToast('Membro removido.', 'success');
             await fetchMembers();
         } catch (error) {

@@ -1,6 +1,6 @@
 const express = require('express');
 const { verifyToken, requireActiveUser, requireEditor, requireAdmin } = require('./authMiddleware');
-const { createHateoasResponse, generateHateoasLinks, createPaginatedHateoasResponse } = require('./hateoas');
+const { createHateoasResponse, createPaginatedHateoasResponse } = require('./hateoas');
 const { validateBody } = require('../middleware/validate');
 const { asyncHandler } = require('./asyncHandler');
 
@@ -18,6 +18,14 @@ function createCrudRouter(collectionName, options = {}) {
     const deleteGuards = options.deleteGuards || [verifyToken, requireAdmin];
 
     const prepareData = options.prepareData || ((data) => data);
+    // Links extras por item (sub-recursos e acoes), somados aos links CRUD.
+    // Assinatura: (req, item) => ({ rel: { href, method } }).
+    const itemLinks = typeof options.itemLinks === 'function' ? options.itemLinks : null;
+    const toResource = (req, item, id) => {
+        const resource = createHateoasResponse(req, item, routerName, id);
+        if (!itemLinks) return resource;
+        return { ...resource, _links: { ...resource._links, ...itemLinks(req, resource) } };
+    };
     const generateId = options.generateId || ((data) => String(data.id || '').trim());
 
     // Schemas Zod opcionais — quando fornecidos, validam req.body antes do handler.
@@ -39,12 +47,14 @@ function createCrudRouter(collectionName, options = {}) {
             return res.status(400).json({ status: 'error', message: 'ID é obrigatorio' });
         }
 
-        const preparedData = prepareData(data);
+        // _links e derivado da requisicao: nunca vai para o banco (o cliente pode
+        // devolver o recurso que recebeu, com links absolutos do momento).
+        const preparedData = { ...prepareData(data) };
+        delete preparedData._links;
 
         const mergedData = {
             ...preparedData,
             id,
-            _links: generateHateoasLinks(req, routerName, id),
             updatedAt: new Date().toISOString(),
             updatedBy: meta.updatedBy || req.user?.email || 'API',
         };
@@ -53,7 +63,7 @@ function createCrudRouter(collectionName, options = {}) {
 
         return res.status(isUpdate ? 200 : 201).json({
             status: 'success',
-            data: createHateoasResponse(req, mergedData, routerName, id),
+            data: toResource(req, mergedData, id),
         });
     }
 
@@ -72,10 +82,13 @@ function createCrudRouter(collectionName, options = {}) {
                 limit,
                 total,
             });
+            if (itemLinks) {
+                envelope.data = envelope.data.map((item) => ({ ...item, _links: { ...item._links, ...itemLinks(req, item) } }));
+            }
             return res.status(200).json({ status: 'success', ...envelope });
         }
 
-        const items = (await repository.list()).map((item) => createHateoasResponse(req, item, routerName, item.id));
+        const items = (await repository.list()).map((item) => toResource(req, item, item.id));
         return res.status(200).json({ status: 'success', data: items });
     }));
 
@@ -89,7 +102,7 @@ function createCrudRouter(collectionName, options = {}) {
 
         return res.status(200).json({
             status: 'success',
-            data: createHateoasResponse(req, record, routerName, record.id),
+            data: toResource(req, record, record.id),
         });
     }));
 

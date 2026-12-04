@@ -1,4 +1,5 @@
 import { API_BASE_URL, createCrudService, getAuthToken } from '../utils/serviceFactory';
+import { resolveLink, resourceId } from '../utils/apiClient';
 
 const service = createCrudService({
   resourcePath: 'users',
@@ -77,16 +78,22 @@ export async function createSignatario(payload) {
   return result?.data || null;
 }
 
-export async function updateSignatario(sigId, payload) {
-  const result = await requestUser(`${API_BASE_URL}/users/me/signatarios/${encodeURIComponent(sigId)}`, {
-    method: 'PUT',
+// `signatory` aceita o signatario listado (com `_links`) ou so o id.
+function mySignatoryLink(signatory, rel, method) {
+  const fallback = `${API_BASE_URL}/users/me/signatarios/${encodeURIComponent(resourceId(signatory))}`;
+  return resolveLink(signatory, rel, fallback, method, API_BASE_URL);
+}
+
+export async function updateSignatario(signatory, payload) {
+  const link = mySignatoryLink(signatory, 'update', 'PUT');
+  const result = await requestUser(link.href, {
+    method: link.method,
     body: JSON.stringify(payload),
   });
   return result?.data || null;
 }
 
-export async function deleteSignatario(sigId) {
-  await requestUser(`${API_BASE_URL}/users/me/signatarios/${encodeURIComponent(sigId)}`, {
-    method: 'DELETE',
-  });
+export async function deleteSignatario(signatory) {
+  const link = mySignatoryLink(signatory, 'delete', 'DELETE');
+  await requestUser(link.href, { method: link.method });
 }

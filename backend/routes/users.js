@@ -126,10 +126,26 @@ router.get('/me', verifyToken, asyncHandler(async (req, res) => {
 
 // --- Signatarios do usuario autenticado ---
 
+function createMySignatoryResponse(req, signatory) {
+    const sigId = String(signatory?.id || '');
+    return createResourceHateoasResponse(req, signatory, `users/me/signatarios/${sigId}`, {
+        allowSelf: false, // sem GET por signatario: lista + PUT/DELETE
+        collectionPath: 'users/me/signatarios',
+        extraLinks: { me: { href: `${resolveApiBaseUrl(req)}/users/me`, method: 'GET' } },
+    });
+}
+
 router.get('/me/signatarios', verifyToken, asyncHandler(async (req, res) => {
     const userId = String(req.user?.uid || '').trim();
     const items = await userSignatoryRepository.listByUser(userId);
-    return res.status(200).json({ status: 'success', data: items });
+    return res.status(200).json({
+        status: 'success',
+        data: items.map((item) => createMySignatoryResponse(req, item)),
+        _links: {
+            self: { href: `${resolveApiBaseUrl(req)}/users/me/signatarios`, method: 'GET' },
+            create: { href: `${resolveApiBaseUrl(req)}/users/me/signatarios`, method: 'POST' },
+        },
+    });
 }));
 
 router.post('/me/signatarios', verifyToken, validateBody(signatorySchema), asyncHandler(async (req, res) => {
@@ -144,7 +160,7 @@ router.post('/me/signatarios', verifyToken, validateBody(signatorySchema), async
         registroNumero: registro_numero || '',
         registroSufixo: registro_sufixo || '',
     });
-    return res.status(201).json({ status: 'success', data: created });
+    return res.status(201).json({ status: 'success', data: createMySignatoryResponse(req, created) });
 }));
 
 router.put('/me/signatarios/:sigId', verifyToken, validateBody(signatoryUpdateSchema), asyncHandler(async (req, res) => {
@@ -162,7 +178,7 @@ router.put('/me/signatarios/:sigId', verifyToken, validateBody(signatoryUpdateSc
         registroNumero: registro_numero !== undefined ? registro_numero : existing.registro_numero,
         registroSufixo: registro_sufixo !== undefined ? registro_sufixo : existing.registro_sufixo,
     });
-    return res.status(200).json({ status: 'success', data: updated });
+    return res.status(200).json({ status: 'success', data: createMySignatoryResponse(req, updated) });
 }));
 
 router.delete('/me/signatarios/:sigId', verifyToken, asyncHandler(async (req, res) => {
@@ -300,7 +316,11 @@ router.post('/:id/send-reset', verifyToken, ...adminGuards, asyncHandler(async (
         console.warn(`[users API] SMTP não configurado. Reset token gerado para ${creds.email} mas email não enviado.`);
     }
 
-    return res.status(200).json({ status: 'success', message: 'Email de reset enviado.' });
+    return res.status(200).json({
+        status: 'success',
+        message: 'Email de reset enviado.',
+        _links: { user: { href: `${resolveApiBaseUrl(req)}/users/${encodeURIComponent(req.params.id)}`, method: 'GET' } },
+    });
 }));
 
 router.delete('/:id', verifyToken, ...adminGuards, asyncHandler(async (req, res) => {
@@ -323,6 +343,7 @@ function createAdminSignatoryResponse(req, userId, signatory) {
         signatory,
         `users/${userId}/signatarios/${sigId}`,
         {
+            allowSelf: false, // sem GET por signatario: lista + PUT/DELETE
             collectionPath: `users/${userId}/signatarios`,
             extraLinks: {
                 user: {

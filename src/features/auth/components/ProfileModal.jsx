@@ -103,7 +103,7 @@ function ProfileModal({ onClose }) {
   async function handleUpdateSignatario(sigId) {
     try {
       setSigBusy(`edit:${sigId}`);
-      await updateSignatario(sigId, editingSig);
+      await updateSignatario(signatarios.find((s) => s.id === sigId) || sigId, editingSig);
       setEditingSigId(null);
       setSignatarios(await listSignatarios());
       show('Signatario atualizado.', 'success');
@@ -117,7 +117,7 @@ function ProfileModal({ onClose }) {
   async function handleDeleteSignatario(sigId) {
     try {
       setSigBusy(`del:${sigId}`);
-      await deleteSignatario(sigId);
+      await deleteSignatario(signatarios.find((s) => s.id === sigId) || sigId);
       setSignatarios(await listSignatarios());
       show('Signatario removido.', 'success');
     } catch (err) {

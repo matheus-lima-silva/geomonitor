@@ -4,11 +4,27 @@ const { verifyToken, requireAdmin } = require('../utils/authMiddleware');
 const {
     createPaginatedHateoasResponse,
     createResourceHateoasResponse,
+    resolveApiBaseUrl,
 } = require('../utils/hateoas');
 const { asyncHandler } = require('../utils/asyncHandler');
 const systemAlertsRepository = require('../repositories/systemAlertsRepository');
 
 const adminGuards = Array.isArray(requireAdmin) ? requireAdmin : [requireAdmin];
+
+// Alerta nao tem GET/PUT/DELETE por id: a unica acao e marcar como revisado.
+function createAlertResponse(req, alert) {
+    const id = encodeURIComponent(alert.id);
+    const extraLinks = alert.acknowledgedAt
+        ? {}
+        : { ack: { href: `${resolveApiBaseUrl(req)}/admin/alerts/${id}/ack`, method: 'POST' } };
+    return createResourceHateoasResponse(req, alert, `admin/alerts/${id}`, {
+        allowSelf: false,
+        allowUpdate: false,
+        allowDelete: false,
+        collectionPath: 'admin/alerts',
+        extraLinks,
+    });
+}
 
 // =============================================================================
 // Listagem e acknowledgment de alertas do sistema.
@@ -37,6 +53,7 @@ router.get(
 
         const response = createPaginatedHateoasResponse(req, items, {
             entityType: 'admin/alerts',
+            mapItem: (item) => createAlertResponse(req, item),
             page,
             limit,
             total,
@@ -84,12 +101,7 @@ router.post(
 
         return res.status(200).json({
             status: 'success',
-            data: createResourceHateoasResponse(
-                req,
-                updated,
-                `admin/alerts/${updated.id}`,
-                { allowUpdate: false, allowDelete: false },
-            ),
+            data: createAlertResponse(req, updated),
         });
     }),
 );

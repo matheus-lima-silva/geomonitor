@@ -53,6 +53,8 @@ SEMPRE `useToast()` de [context/ToastContext.jsx](context/ToastContext.jsx) — 
 
 SEMPRE via `fetchWithHateoas(hateoasLink, body?, preferredBaseUrl?)` de [utils/apiClient.js](utils/apiClient.js). Ele recebe o objeto `{ href, method }` do `response.data._links.xxx` — **nao construa URL manualmente**. Isso preserva o espirito do HATEOAS: o frontend descobre acoes disponiveis pela resposta.
 
+Quando o service recebe so o id (chamadas antigas, recurso ainda nao carregado), use `resolveLink(resource, rel, fallbackHref, fallbackMethod, API_BASE_URL)` + `resourceId(resourceOrId)` do mesmo arquivo: com o recurso em maos vale o `_links[rel]` (href reescrito para `API_BASE_URL`, protocolo/host/porta), sem ele cai na URL montada. Os parametros de recurso dos services aceitam **o objeto ou o id** (ex.: `restoreWorkspacePhoto(workspace, photo)`) — o componente passa o objeto listado sempre que o tiver. URL fixa so para pontos de entrada (auth, `/users/me`, colecoes raiz, admin/metrics).
+
 Erros: usar `extractApiErrorMessage` e `normalizeRequestError` do mesmo arquivo em vez de tratamento ad-hoc.
 
 ## 6. Services

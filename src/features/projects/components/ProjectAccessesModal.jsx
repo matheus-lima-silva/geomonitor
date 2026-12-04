@@ -103,7 +103,7 @@ export default function ProjectAccessesModal({ project, onClose }) {
     setLoading(true);
     setReview(null);
     setDirty({});
-    listTowerAccesses(projectId)
+    listTowerAccesses(project)
       .then((result) => {
         if (cancelled) return;
         setSaved(result.items);
@@ -190,7 +190,7 @@ export default function ProjectAccessesModal({ project, onClose }) {
     setBusy(true);
     try {
       await createTowerAccesses(links, items, [...new Set(replaceIds)]);
-      const result = await listTowerAccesses(projectId);
+      const result = await listTowerAccesses(project);
       setSaved(result.items);
       setReview(null);
       setSelectedId(null);

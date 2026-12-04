@@ -67,7 +67,7 @@ describe('GET /api/admin/alerts', () => {
         expect(res.status).toBe(200);
         expect(res.body.status).toBe('success');
         expect(Array.isArray(res.body.data)).toBe(true);
-        expect(res.body.data[0]).toHaveProperty('_links.self.href');
+        expect(res.body.data[0]).toHaveProperty('_links.ack.href');
         expect(res.body.pagination).toMatchObject({ page: 1, limit: 20, total: 1 });
         expect(res.body._links).toHaveProperty('self');
         expect(mockAlertsRepo.listRecent).toHaveBeenCalledWith({
@@ -128,7 +128,8 @@ describe('POST /api/admin/alerts/:id/ack', () => {
         expect(res.status).toBe(200);
         expect(res.body.status).toBe('success');
         expect(res.body.data.acknowledgedBy).toBe('admin@test.local');
-        expect(res.body.data._links.self.href).toContain('admin/alerts/42');
+        expect(res.body.data._links.collection.href).toContain('admin/alerts');
+        expect(res.body.data._links.ack).toBeUndefined();
         expect(mockAlertsRepo.acknowledge).toHaveBeenCalledWith(42, 'admin@test.local');
     });
 

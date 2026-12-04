@@ -1,4 +1,5 @@
 import { API_BASE_URL, getAuthToken } from '../utils/serviceFactory';
+import { resolveLink, resourceId } from '../utils/apiClient';
 
 async function requestArchive(url, options = {}) {
   const token = await getAuthToken();
@@ -28,27 +29,34 @@ export async function listArchives(compoundId) {
   return Array.isArray(result?.data) ? result.data : [];
 }
 
-export async function getArchive(archiveId) {
-  const result = await requestArchive(`${API_BASE_URL}/report-archives/${encodeURIComponent(archiveId)}`, { method: 'GET' });
+// `archive`/`compound` aceitam o recurso (com `_links`) ou so o id.
+export async function getArchive(archive) {
+  const fallback = `${API_BASE_URL}/report-archives/${encodeURIComponent(resourceId(archive))}`;
+  const link = resolveLink(archive, 'self', fallback, 'GET', API_BASE_URL);
+  const result = await requestArchive(link.href, { method: link.method });
   return result?.data || null;
 }
 
-export async function createCompoundDelivery(compoundId, { notes } = {}, meta = {}) {
+export async function createCompoundDelivery(compound, { notes } = {}, meta = {}) {
+  const fallback = `${API_BASE_URL}/report-compounds/${encodeURIComponent(resourceId(compound))}/deliver`;
+  const link = resolveLink(compound, 'deliver', fallback, 'POST', API_BASE_URL);
   const result = await requestArchive(
-    `${API_BASE_URL}/report-compounds/${encodeURIComponent(compoundId)}/deliver`,
+    link.href,
     {
-      method: 'POST',
+      method: link.method,
       body: JSON.stringify({ data: { notes: notes || '' }, meta }),
     },
   );
   return result?.data || null;
 }
 
-export async function attachDeliveredMedia(archiveId, { mediaId, sha256, notes } = {}, meta = {}) {
+export async function attachDeliveredMedia(archive, { mediaId, sha256, notes } = {}, meta = {}) {
+  const fallback = `${API_BASE_URL}/report-archives/${encodeURIComponent(resourceId(archive))}/attach-delivered`;
+  const link = resolveLink(archive, 'attachDelivered', fallback, 'POST', API_BASE_URL);
   const result = await requestArchive(
-    `${API_BASE_URL}/report-archives/${encodeURIComponent(archiveId)}/attach-delivered`,
+    link.href,
     {
-      method: 'POST',
+      method: link.method,
       body: JSON.stringify({ data: { mediaId, sha256, notes: notes || '' }, meta }),
     },
   );

@@ -1,4 +1,5 @@
 import { API_BASE_URL, createCrudService, getAuthToken } from '../utils/serviceFactory';
+import { resolveLink, resourceId } from '../utils/apiClient';
 
 const service = createCrudService({
   resourcePath: 'report-compounds',
@@ -38,61 +39,76 @@ async function requestCompound(url, options = {}) {
   return response.json();
 }
 
-export async function addWorkspaceToReportCompound(compoundId, workspaceId, meta = {}) {
-  return requestCompound(`${API_BASE_URL}/report-compounds/${encodeURIComponent(compoundId)}/add-workspace`, {
-    method: 'POST',
+// `compound` aceita o relatorio composto (com `_links`) ou so o id; sem o link,
+// cai na URL montada.
+function compoundLink(compound, rel, suffix, method) {
+  const fallback = `${API_BASE_URL}/report-compounds/${encodeURIComponent(resourceId(compound))}${suffix}`;
+  return resolveLink(compound, rel, fallback, method, API_BASE_URL);
+}
+
+export async function addWorkspaceToReportCompound(compound, workspaceId, meta = {}) {
+  const link = compoundLink(compound, 'addWorkspace', '/add-workspace', 'POST');
+  return requestCompound(link.href, {
+    method: link.method,
     body: JSON.stringify({ data: { workspaceId }, meta }),
   });
 }
 
-export async function trashReportCompound(compoundId) {
-  return requestCompound(`${API_BASE_URL}/report-compounds/${encodeURIComponent(compoundId)}/trash`, {
-    method: 'POST',
+export async function trashReportCompound(compound) {
+  const link = compoundLink(compound, 'trash', '/trash', 'POST');
+  return requestCompound(link.href, {
+    method: link.method,
     body: JSON.stringify({}),
   });
 }
 
-export async function restoreReportCompound(compoundId) {
-  return requestCompound(`${API_BASE_URL}/report-compounds/${encodeURIComponent(compoundId)}/restore`, {
-    method: 'POST',
+export async function restoreReportCompound(compound) {
+  const link = compoundLink(compound, 'restore', '/restore', 'POST');
+  return requestCompound(link.href, {
+    method: link.method,
     body: JSON.stringify({}),
   });
 }
 
-export async function deleteReportCompound(compoundId) {
-  return requestCompound(`${API_BASE_URL}/report-compounds/${encodeURIComponent(compoundId)}`, {
-    method: 'DELETE',
+export async function deleteReportCompound(compound) {
+  const link = compoundLink(compound, 'delete', '', 'DELETE');
+  return requestCompound(link.href, {
+    method: link.method,
   });
 }
 
-export async function removeWorkspaceFromReportCompound(compoundId, workspaceId, meta = {}) {
-  return requestCompound(`${API_BASE_URL}/report-compounds/${encodeURIComponent(compoundId)}/remove-workspace`, {
-    method: 'POST',
+export async function removeWorkspaceFromReportCompound(compound, workspaceId, meta = {}) {
+  const link = compoundLink(compound, 'removeWorkspace', '/remove-workspace', 'POST');
+  return requestCompound(link.href, {
+    method: link.method,
     body: JSON.stringify({ data: { workspaceId }, meta }),
   });
 }
 
-export async function reorderReportCompound(compoundId, orderJson, meta = {}) {
-  return requestCompound(`${API_BASE_URL}/report-compounds/${encodeURIComponent(compoundId)}/reorder`, {
-    method: 'POST',
+export async function reorderReportCompound(compound, orderJson, meta = {}) {
+  const link = compoundLink(compound, 'reorder', '/reorder', 'POST');
+  return requestCompound(link.href, {
+    method: link.method,
     body: JSON.stringify({ data: { orderJson }, meta }),
   });
 }
 
-export async function runReportCompoundPreflight(compoundId) {
-  return requestCompound(`${API_BASE_URL}/report-compounds/${encodeURIComponent(compoundId)}/preflight`, {
-    method: 'POST',
+export async function runReportCompoundPreflight(compound) {
+  const link = compoundLink(compound, 'preflight', '/preflight', 'POST');
+  return requestCompound(link.href, {
+    method: link.method,
   });
 }
 
-export async function updateReportCompound(compoundId, data, meta = {}) {
-  return requestCompound(`${API_BASE_URL}/report-compounds/${encodeURIComponent(compoundId)}`, {
-    method: 'PUT',
+export async function updateReportCompound(compound, data, meta = {}) {
+  const link = compoundLink(compound, 'update', '', 'PUT');
+  return requestCompound(link.href, {
+    method: link.method,
     body: JSON.stringify({ data, meta }),
   });
 }
 
-export async function generateReportCompound(compoundId, options = {}) {
+export async function generateReportCompound(compound, options = {}) {
   const body = {};
   if (options.ensureTowerCoordinates) {
     body.ensureTowerCoordinates = true;
@@ -101,8 +117,9 @@ export async function generateReportCompound(compoundId, options = {}) {
     body.towerCoordinateFormat = String(options.towerCoordinateFormat);
   }
   const hasBody = Object.keys(body).length > 0;
-  return requestCompound(`${API_BASE_URL}/report-compounds/${encodeURIComponent(compoundId)}/generate`, {
-    method: 'POST',
+  const link = compoundLink(compound, 'generate', '/generate', 'POST');
+  return requestCompound(link.href, {
+    method: link.method,
     ...(hasBody ? { body: JSON.stringify(body) } : {}),
   });
 }

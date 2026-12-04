@@ -26,7 +26,7 @@ router.get('/daily', verifyToken, requireActiveUser, validateQuery(weatherDailyQ
         data: createResourceHateoasResponse(req, result, 'weather/daily', {
             allowUpdate: false,
             allowDelete: false,
-            collectionPath: 'weather',
+            collectionPath: false,
         }),
     });
 }));

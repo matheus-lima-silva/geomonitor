@@ -2,7 +2,24 @@ const crypto = require('crypto');
 const express = require('express');
 const router = express.Router();
 const { verifyToken, requireActiveUser, requireEditor } = require('../utils/authMiddleware');
-const { createHateoasResponse, resolveApiBaseUrl } = require('../utils/hateoas');
+const { createResourceHateoasResponse, resolveApiBaseUrl } = require('../utils/hateoas');
+
+// Relatorio (job de geracao) so tem leitura por id; geracao e preflight sao POST
+// na raiz. Sem listagem, update ou delete aqui (jobs completos em /report-jobs).
+function createReportResponse(req, report, id) {
+    const apiBaseUrl = resolveApiBaseUrl(req);
+    const reportId = encodeURIComponent(id);
+    return createResourceHateoasResponse(req, { ...report, id }, `reports/${reportId}`, {
+        collectionPath: false,
+        allowUpdate: false,
+        allowDelete: false,
+        extraLinks: {
+            job: { href: `${apiBaseUrl}/report-jobs/${reportId}`, method: 'GET' },
+            preflight: { href: `${apiBaseUrl}/reports/preflight`, method: 'POST' },
+            generate: { href: `${apiBaseUrl}/reports/generate`, method: 'POST' },
+        },
+    });
+}
 const { reportJobRepository } = require('../repositories');
 const { asyncHandler } = require('../utils/asyncHandler');
 const { validateBody } = require('../middleware/validate');
@@ -30,7 +47,7 @@ router.get('/:id', verifyToken, requireActiveUser, asyncHandler(async (req, res)
 
     return res.status(200).json({
         status: 'success',
-        data: createHateoasResponse(req, report, 'reports', report.id),
+        data: createReportResponse(req, report, report.id),
     });
 }));
 
@@ -91,7 +108,7 @@ router.post('/generate', verifyToken, requireEditor, validateBody(reportGenerate
 
     return res.status(202).json({
         status: 'success',
-        data: createHateoasResponse(req, saved || payload, 'reports', reportId),
+        data: createReportResponse(req, saved || payload, reportId),
     });
 }));
 

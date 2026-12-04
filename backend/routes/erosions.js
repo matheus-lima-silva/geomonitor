@@ -2,7 +2,9 @@ const express = require('express');
 const router = express.Router();
 const { verifyToken, requireActiveUser, requireEditor } = require('../utils/authMiddleware');
 const crypto = require('crypto');
-const { createHateoasResponse, generateHateoasLinks, createPaginatedHateoasResponse } = require('../utils/hateoas');
+const {
+    createHateoasResponse, generateHateoasLinks, createPaginatedHateoasResponse, resolveApiBaseUrl,
+} = require('../utils/hateoas');
 const { erosionRepository, reportJobRepository, reportDefaultsRepository, inspectionRepository } = require('../repositories');
 const { normalizeKey } = require('../repositories/common');
 const { computeGeoDistance, resolveEffectiveStructureDistance } = require('../utils/geoDistance');
@@ -360,8 +362,13 @@ router.post('/simulate', verifyToken, requireActiveUser, validateBody(erosionSim
         const scoreFields = runCriticalityCalculation(criticalityInput, meta.rulesConfig);
 
         res.status(200).json({
+            status: 'success',
             message: 'Erosion calculation simulated successfully.',
             data: scoreFields,
+            _links: {
+                self: { href: `${resolveApiBaseUrl(req)}/erosions/simulate`, method: 'POST' },
+                create: { href: `${resolveApiBaseUrl(req)}/erosions`, method: 'POST' },
+            },
         });
     } catch (error) {
         console.error('Error during erosion simulation:', error);
@@ -401,7 +408,16 @@ router.post('/fichas-cadastro/generate', verifyToken, requireEditor, validateBod
 
     return res.status(202).json({
         status: 'success',
-        data: { jobId, kind: 'ficha_cadastro', projectId, statusExecucao: 'queued' },
+        data: {
+            jobId,
+            kind: 'ficha_cadastro',
+            projectId,
+            statusExecucao: 'queued',
+            _links: {
+                job: { href: `${resolveApiBaseUrl(req)}/report-jobs/${encodeURIComponent(jobId)}`, method: 'GET' },
+                project: { href: `${resolveApiBaseUrl(req)}/projects/${encodeURIComponent(projectId)}`, method: 'GET' },
+            },
+        },
     });
 }));
 

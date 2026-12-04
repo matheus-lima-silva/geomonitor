@@ -1,4 +1,5 @@
 import { API_BASE_URL, getAuthToken } from '../../../utils/serviceFactory';
+import { resolveLink, resourceId } from '../../../utils/apiClient';
 import {
   createMediaUpload,
   uploadMediaBinary,
@@ -38,22 +39,23 @@ async function request(url, options = {}) {
   return response.json();
 }
 
-export async function listAttachments(licenseId) {
-  const id = String(licenseId || '').trim();
+// `license` aceita a licenca (com `_links.attachments`) ou so o id.
+export async function listAttachments(license) {
+  const id = String(resourceId(license) || '').trim();
   if (!id) return [];
-  const res = await request(`${API_BASE_URL}/licenses/${encodeURIComponent(id)}/attachments`, {
-    method: 'GET',
-  });
+  const link = resolveLink(license, 'attachments', `${API_BASE_URL}/licenses/${encodeURIComponent(id)}/attachments`, 'GET', API_BASE_URL);
+  const res = await request(link.href, { method: link.method });
   return Array.isArray(res?.data) ? res.data : [];
 }
 
+// `slot` aceita o anexo listado (com `_links.delete`) ou o nome do slot.
 export async function deleteAttachment(licenseId, slot) {
-  const id = String(licenseId || '').trim();
-  const s = String(slot || '').trim();
+  const id = String(resourceId(licenseId) || '').trim();
+  const s = String((slot && typeof slot === 'object' ? slot.slot : slot) || '').trim();
   if (!id || !s) throw new Error('licenseId e slot obrigatorios.');
-  await request(`${API_BASE_URL}/licenses/${encodeURIComponent(id)}/attachments/${encodeURIComponent(s)}`, {
-    method: 'DELETE',
-  });
+  const fallback = `${API_BASE_URL}/licenses/${encodeURIComponent(id)}/attachments/${encodeURIComponent(s)}`;
+  const link = resolveLink(slot, 'delete', fallback, 'DELETE', API_BASE_URL);
+  await request(link.href, { method: link.method });
 }
 
 async function attachToSlot(licenseId, slot, mediaAssetId) {

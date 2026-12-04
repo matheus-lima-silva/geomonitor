@@ -53,6 +53,11 @@ function SignaturesSection({ users, searchTerm }) {
     }
   }
 
+  // Signatario listado (com `_links`) para seguir update/delete; senao o id.
+  function listedSignatory(userId, sigId) {
+    return (sigsByUser[userId] || []).find((s) => s.id === sigId) || sigId;
+  }
+
   async function refreshUser(userId) {
     try {
       const items = await listUserSignatarios(userId);
@@ -105,7 +110,7 @@ function SignaturesSection({ users, searchTerm }) {
     if (!userId || !sigId) return;
     try {
       setBusy(`edit:${sigId}`);
-      await updateSignatarioForUser(userId, sigId, data);
+      await updateSignatarioForUser(userId, listedSignatory(userId, sigId), data);
       cancelEdit();
       await refreshUser(userId);
       show('Signatario atualizado.', 'success');
@@ -119,7 +124,7 @@ function SignaturesSection({ users, searchTerm }) {
   async function handleDelete(userId, sigId) {
     try {
       setBusy(`del:${sigId}`);
-      await deleteSignatarioForUser(userId, sigId);
+      await deleteSignatarioForUser(userId, listedSignatory(userId, sigId));
       await refreshUser(userId);
       show('Signatario removido.', 'success');
     } catch (err) {

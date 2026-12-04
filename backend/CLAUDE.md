@@ -9,9 +9,12 @@ Stack: Node 18 + Express 5 · PostgreSQL (via `pg`) · S3/Tigris · JWT proprio 
 Nunca retornar `res.json(data)` solto. Toda rota devolve envelope com `_links`:
 
 - Item individual: `createHateoasResponse(req, data, entityType, id)` — `utils/hateoas.js:38`.
-- Colecao paginada: `createPaginatedHateoasResponse(req, items, { entityType, page, limit, total })` — `utils/hateoas.js:106`.
-- Recurso aninhado / nao-CRUD: `createResourceHateoasResponse(req, data, resourcePath, { allowUpdate, allowDelete, extraLinks })` — `utils/hateoas.js:131`.
-- Singleton (sem `id`): `createSingletonHateoasResponse(req, data, resourcePath)` — `utils/hateoas.js:46`.
+- Colecao paginada: `createPaginatedHateoasResponse(req, items, { entityType, page, limit, total, mapItem })` — `utils/hateoas.js:106`. `mapItem(item)` substitui o CRUD padrao por item quando o recurso nao tem GET/PUT/DELETE por id.
+- Recurso aninhado / nao-CRUD: `createResourceHateoasResponse(req, data, resourcePath, { allowSelf, selfPath, collectionPath, allowUpdate, allowDelete, extraLinks })` — `utils/hateoas.js:134`. `allowSelf: false` quando nao ha GET por id; `selfPath` aponta o self para a representacao legivel; `collectionPath: false` quando nao ha listagem.
+- Singleton (sem `id`): `createSingletonHateoasResponse(req, data, resourcePath)` — `utils/hateoas.js:46` (so quando existem GET **e** PUT no caminho).
+- CRUD factory: `createCrudRouter(..., { itemLinks(req, item) })` acrescenta links de sub-recursos a cada item (ex.: `projectSubresourceLinks`, `licenseSubresourceLinks`).
+
+**Link anunciado = rota existente com o metodo certo.** Nunca anunciar `self`/`update`/`delete`/`collection` que nao existem, e anunciar sub-recursos e transicoes de estado no recurso pai (o frontend os segue por `resolveLink`). O gate e [__tests__/integration/hateoasContract.test.js](__tests__/integration/hateoasContract.test.js), que monta a tabela de rotas dos routers reais com [__tests__/helpers/routeTable.js](__tests__/helpers/routeTable.js) (`buildRouteTable`, `findBrokenLinks`): rota nova que anuncia links ganha um caso ali.
 
 ## 2. Nunca hardcodar URLs
 

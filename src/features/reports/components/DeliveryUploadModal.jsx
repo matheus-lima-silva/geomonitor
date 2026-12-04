@@ -90,8 +90,9 @@ export default function DeliveryUploadModal({
 
       setStep('attaching');
       const sha256 = await computeFileSha256(file);
+      // Segue o _links.attachDelivered do arquivo recem-criado.
       const updated = await attachDeliveredMedia(
-        archive.id,
+        archive,
         { mediaId, sha256, notes },
         { updatedBy: userEmail || 'web' },
       );

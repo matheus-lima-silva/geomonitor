@@ -1,10 +1,11 @@
 import { API_BASE_URL, getAuthToken } from '../../../utils/serviceFactory';
+import { resolveLink, resourceId } from '../../../utils/apiClient';
 
-// Service de condicionantes de LO. Usa API_BASE_URL + fetch direto (mesmo
-// padrao de licenseAttachmentService.js). Nao usa fetchWithHateoas porque
-// construiamos href relativo sem preferredBaseUrl, o que fazia o navegador
-// resolver contra window.location.origin (o dominio do frontend) e receber
-// o index.html do SPA — erro "Unexpected token '<', '<!doctype '...".
+// Service de condicionantes de LO. Segue os `_links` da licenca (conditions,
+// createCondition, replaceConditions) e da condicionante (update, delete) via
+// resolveLink, que reescreve o href para API_BASE_URL — um href relativo
+// resolvido contra o dominio do frontend devolvia o index.html do SPA. Sem o
+// link (chamador so com o id), cai na URL montada.
 
 async function request(url, options = {}) {
   const token = await getAuthToken();
@@ -27,30 +28,36 @@ async function request(url, options = {}) {
   return response.json();
 }
 
-export async function listConditions(licenseId) {
-  const id = String(licenseId || '').trim();
+function licenseConditionsHref(id) {
+  return `${API_BASE_URL}/licenses/${encodeURIComponent(id)}/conditions`;
+}
+
+// `license` aceita a licenca (com `_links`) ou so o id.
+export async function listConditions(license) {
+  const id = String(resourceId(license) || '').trim();
   if (!id) return [];
-  const res = await request(`${API_BASE_URL}/licenses/${encodeURIComponent(id)}/conditions`, {
-    method: 'GET',
-  });
+  const link = resolveLink(license, 'conditions', licenseConditionsHref(id), 'GET', API_BASE_URL);
+  const res = await request(link.href, { method: link.method });
   return Array.isArray(res?.data) ? res.data : [];
 }
 
-export async function createCondition(licenseId, data) {
-  const id = String(licenseId || '').trim();
+export async function createCondition(license, data) {
+  const id = String(resourceId(license) || '').trim();
   if (!id) throw new Error('licenseId obrigatorio.');
-  const res = await request(`${API_BASE_URL}/licenses/${encodeURIComponent(id)}/conditions`, {
-    method: 'POST',
+  const link = resolveLink(license, 'createCondition', licenseConditionsHref(id), 'POST', API_BASE_URL);
+  const res = await request(link.href, {
+    method: link.method,
     body: JSON.stringify({ data }),
   });
   return res?.data || null;
 }
 
-export async function bulkReplaceConditions(licenseId, items) {
-  const id = String(licenseId || '').trim();
+export async function bulkReplaceConditions(license, items) {
+  const id = String(resourceId(license) || '').trim();
   if (!id) throw new Error('licenseId obrigatorio.');
-  const res = await request(`${API_BASE_URL}/licenses/${encodeURIComponent(id)}/conditions`, {
-    method: 'PUT',
+  const link = resolveLink(license, 'replaceConditions', licenseConditionsHref(id), 'PUT', API_BASE_URL);
+  const res = await request(link.href, {
+    method: link.method,
     body: JSON.stringify({ data: Array.isArray(items) ? items : [] }),
   });
   return Array.isArray(res?.data) ? res.data : [];
@@ -59,8 +66,9 @@ export async function bulkReplaceConditions(licenseId, items) {
 export async function updateCondition(condition, patch) {
   const condId = String(condition?.id || '').trim();
   if (!condId) throw new Error('condition.id obrigatorio.');
-  const res = await request(`${API_BASE_URL}/license-conditions/${encodeURIComponent(condId)}`, {
-    method: 'PUT',
+  const link = resolveLink(condition, 'update', `${API_BASE_URL}/license-conditions/${encodeURIComponent(condId)}`, 'PUT', API_BASE_URL);
+  const res = await request(link.href, {
+    method: link.method,
     body: JSON.stringify({ data: patch }),
   });
   return res?.data || null;
@@ -69,7 +77,6 @@ export async function updateCondition(condition, patch) {
 export async function deleteCondition(condition) {
   const condId = String(condition?.id || '').trim();
   if (!condId) throw new Error('condition.id obrigatorio.');
-  await request(`${API_BASE_URL}/license-conditions/${encodeURIComponent(condId)}`, {
-    method: 'DELETE',
-  });
+  const link = resolveLink(condition, 'delete', `${API_BASE_URL}/license-conditions/${encodeURIComponent(condId)}`, 'DELETE', API_BASE_URL);
+  await request(link.href, { method: link.method });
 }

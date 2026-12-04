@@ -31,10 +31,20 @@ function normalizeText(value) {
     return String(value || '').trim();
 }
 
+// Midia nao tem GET /media/:id nem listagem: o self aponta para a URL de acesso
+// (representacao legivel) e os demais links para as rotas que existem.
 function createMediaResponse(req, asset, extraLinks = {}) {
-    return createResourceHateoasResponse(req, asset, `media/${asset.id}`, {
-        collectionPath: 'media',
-        extraLinks,
+    const apiBaseUrl = resolveApiBaseUrl(req);
+    const id = encodeURIComponent(asset.id);
+    return createResourceHateoasResponse(req, asset, `media/${id}`, {
+        selfPath: `media/${id}/access-url`,
+        collectionPath: false,
+        allowUpdate: false,
+        extraLinks: {
+            access: { href: `${apiBaseUrl}/media/${id}/access-url`, method: 'GET' },
+            content: { href: `${apiBaseUrl}/media/${id}/content`, method: 'GET' },
+            ...extraLinks,
+        },
     });
 }
 
@@ -219,6 +229,11 @@ router.get('/:id/access-url', verifyToken, requireActiveUser, async (req, res) =
                 method: access.method,
                 expiresAt: access.expiresAt,
                 backend: isTigrisAsset(asset) ? 'tigris' : 'local',
+                _links: {
+                    self: { href: `${resolveApiBaseUrl(req)}/media/${encodeURIComponent(req.params.id)}/access-url`, method: 'GET' },
+                    delete: { href: `${resolveApiBaseUrl(req)}/media/${encodeURIComponent(req.params.id)}`, method: 'DELETE' },
+                    content: { href: access.href, method: access.method || 'GET' },
+                },
             },
         });
     } catch (error) {

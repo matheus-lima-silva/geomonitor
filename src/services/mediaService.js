@@ -1,4 +1,5 @@
 import { API_BASE_URL, getAuthToken } from '../utils/serviceFactory';
+import { resolveLink, resourceId } from '../utils/apiClient';
 
 async function requestMedia(url, options = {}) {
   const token = await getAuthToken();
@@ -106,10 +107,15 @@ export async function uploadMediaBinary(uploadDescriptor, file) {
 // precisamos da URL externa (ex.: <img src=...> para Tigris/S3 ou PDF print).
 // Para backend local onde o navegador nao consegue passar Authorization no
 // <img>, prefira `downloadMediaAsset` + URL.createObjectURL.
-export async function resolveMediaAccessUrl(mediaId) {
-  const result = await requestMedia(`${API_BASE_URL}/media/${encodeURIComponent(mediaId)}/access-url`, {
-    method: 'GET',
-  });
+// `media` aceita o asset (com `_links.access`) ou so o id.
+function requestAccessUrl(media) {
+  const fallback = `${API_BASE_URL}/media/${encodeURIComponent(resourceId(media))}/access-url`;
+  const link = resolveLink(media, 'access', fallback, 'GET', API_BASE_URL);
+  return requestMedia(link.href, { method: link.method });
+}
+
+export async function resolveMediaAccessUrl(media) {
+  const result = await requestAccessUrl(media);
   const accessUrl = String(result?.data?.accessUrl || '').trim();
   if (!accessUrl) {
     throw new Error('URL de acesso da midia invalida.');
@@ -131,10 +137,8 @@ export async function resolveMediaAccessUrl(mediaId) {
 // que ocorre ao puxar arquivos grandes (ex.: KMZ de centenas de MB) via blob.
 // Para asset local (backend Node), a URL exige Bearer no fetch, entao mantemos o
 // caminho blob (downloadMediaAsset) — usado apenas para arquivos pequenos.
-export async function resolveMediaDownload(mediaId) {
-  const result = await requestMedia(`${API_BASE_URL}/media/${encodeURIComponent(mediaId)}/access-url`, {
-    method: 'GET',
-  });
+export async function resolveMediaDownload(media) {
+  const result = await requestAccessUrl(media);
 
   const accessUrl = String(result?.data?.accessUrl || '').trim();
   if (!accessUrl) {
@@ -154,10 +158,8 @@ export async function resolveMediaDownload(mediaId) {
   return { accessUrl, backend, isRemote };
 }
 
-export async function downloadMediaAsset(mediaId) {
-  const result = await requestMedia(`${API_BASE_URL}/media/${encodeURIComponent(mediaId)}/access-url`, {
-    method: 'GET',
-  });
+export async function downloadMediaAsset(media) {
+  const result = await requestAccessUrl(media);
 
   const accessUrl = String(result?.data?.accessUrl || '').trim();
   if (!accessUrl) {

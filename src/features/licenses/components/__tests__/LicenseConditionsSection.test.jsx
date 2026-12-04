@@ -207,7 +207,7 @@ describe('LicenseConditionsSection', () => {
       excluir.dispatchEvent(new MouseEvent('click', { bubbles: true }));
       await flush();
     });
-    expect(deleteCondition).toHaveBeenCalledWith({ id: 'C1' });
+    expect(deleteCondition).toHaveBeenCalledWith(expect.objectContaining({ id: 'C1' }));
     expect(showToast).toHaveBeenCalledWith('Condicionante removida.', 'success');
   });
 

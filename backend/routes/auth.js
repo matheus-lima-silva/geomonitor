@@ -248,7 +248,7 @@ router.post('/logout', async (req, res) => {
         }
     }
     clearAuthCookies(res);
-    return res.status(200).json({ status: 'success', message: 'Sessão encerrada.' });
+    return res.status(200).json({ status: 'success', message: 'Sessão encerrada.', _links: buildAuthLinks(req) });
 });
 
 // POST /api/auth/reset-password
@@ -257,7 +257,11 @@ router.post('/reset-password', validateBody(resetPasswordRequestSchema), async (
         const trimmedEmail = String(req.body.email || '').trim();
 
         // Always return success to prevent email enumeration
-        const successResponse = { status: 'success', message: 'Se o email estiver cadastrado, você receberá instruções para redefinir sua senha.' };
+        const successResponse = {
+            status: 'success',
+            message: 'Se o email estiver cadastrado, você receberá instruções para redefinir sua senha.',
+            _links: buildAuthLinks(req),
+        };
 
         if (!trimmedEmail || !validateEmail(trimmedEmail)) {
             return res.status(200).json(successResponse);
@@ -301,7 +305,7 @@ router.post('/reset-password/confirm', validateBody(resetPasswordConfirmSchema),
         await authCredentials.updatePassword(creds.user_id, passwordHash);
         await authCredentials.clearResetToken(creds.user_id);
 
-        return res.status(200).json({ status: 'success', message: 'Senha redefinida com sucesso.' });
+        return res.status(200).json({ status: 'success', message: 'Senha redefinida com sucesso.', _links: buildAuthLinks(req) });
     } catch (error) {
         console.error('[auth] Reset password confirm error:', error);
         return res.status(500).json({ status: 'error', message: 'Erro interno ao redefinir senha.' });

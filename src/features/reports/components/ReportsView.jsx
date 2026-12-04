@@ -1028,7 +1028,7 @@ export default function ReportsView({ userEmail = '', showToast = () => {}, onOp
         }
 
         // Fecha a importacao mesmo com falhas parciais — summary reflete a realidade.
-        await importReportWorkspace(workspace.id, {
+        await importReportWorkspace(workspace, {
           sourceType: importSource,
           importSource,
           warnings,
@@ -1093,7 +1093,7 @@ export default function ReportsView({ userEmail = '', showToast = () => {}, onOp
         curationStatus: getWorkspacePhotoStatus(photo, draft),
         manualOverride: Boolean(nextTowerId),
       };
-      const result = await saveReportWorkspacePhoto(workspace.id, photo.id, nextData, { updatedBy: userEmail || 'web' });
+      const result = await saveReportWorkspacePhoto(workspace, photo, nextData, { updatedBy: userEmail || 'web' });
       const savedPhoto = result?.data || { ...photo, ...nextData };
       setWorkspacePhotos((prev) => prev.map((item) => (item.id === photo.id ? savedPhoto : item)));
       setWorkspacePhotoDrafts((prev) => ({ ...prev, [photo.id]: buildWorkspacePhotoDraft(savedPhoto) }));
@@ -1112,8 +1112,8 @@ export default function ReportsView({ userEmail = '', showToast = () => {}, onOp
     if (activePreviewPhotoId === normalizedPhotoId) setActivePreviewPhotoId('');
     try {
       setBusy(`photo-trash:${normalizedPhotoId}`);
-      await trashWorkspacePhoto(selectedWorkspace.id, normalizedPhotoId);
       const trashedPhoto = workspacePhotos.find((p) => p.id === normalizedPhotoId);
+      await trashWorkspacePhoto(selectedWorkspace, trashedPhoto || normalizedPhotoId);
       if (trashedPhoto) {
         setTrashedPhotos((prev) => [{ ...trashedPhoto, deletedAt: new Date().toISOString() }, ...prev]);
       }
@@ -1156,7 +1156,8 @@ export default function ReportsView({ userEmail = '', showToast = () => {}, onOp
     if (!normalizedPhotoId || !selectedWorkspace) return;
     try {
       setBusy(`photo-crop:${normalizedPhotoId}`);
-      const response = await cropWorkspacePhotoFooter(selectedWorkspace.id, normalizedPhotoId, band, { updatedBy: userEmail });
+      const target = workspacePhotos.find((p) => p.id === normalizedPhotoId) || normalizedPhotoId;
+      const response = await cropWorkspacePhotoFooter(selectedWorkspace, target, band, { updatedBy: userEmail });
       replaceWorkspacePhoto(response?.data);
       invalidatePhotoPreview(normalizedPhotoId);
       const label = band?.pixels ? `${band.pixels} px` : `${Math.round((band?.percent || 0) * 100)}%`;
@@ -1173,7 +1174,8 @@ export default function ReportsView({ userEmail = '', showToast = () => {}, onOp
     if (!normalizedPhotoId || !selectedWorkspace) return;
     try {
       setBusy(`photo-crop:${normalizedPhotoId}`);
-      const response = await undoWorkspacePhotoFooterCrop(selectedWorkspace.id, normalizedPhotoId, { updatedBy: userEmail });
+      const target = workspacePhotos.find((p) => p.id === normalizedPhotoId) || normalizedPhotoId;
+      const response = await undoWorkspacePhotoFooterCrop(selectedWorkspace, target, { updatedBy: userEmail });
       replaceWorkspacePhoto(response?.data);
       invalidatePhotoPreview(normalizedPhotoId);
       showToast('Corte desfeito: original restaurado.', 'success');
@@ -1190,7 +1192,7 @@ export default function ReportsView({ userEmail = '', showToast = () => {}, onOp
     if (!ids.length || !selectedWorkspace) return;
     try {
       setBusy('photo-crop-batch');
-      const response = await cropWorkspacePhotoFooterBatch(selectedWorkspace.id, { photoIds: ids, ...band }, { updatedBy: userEmail });
+      const response = await cropWorkspacePhotoFooterBatch(selectedWorkspace, { photoIds: ids, ...band }, { updatedBy: userEmail });
       const result = response?.data || {};
       for (const photo of result.photos || []) {
         replaceWorkspacePhoto(photo);
@@ -1276,7 +1278,7 @@ export default function ReportsView({ userEmail = '', showToast = () => {}, onOp
     if (!photo?.id || !selectedWorkspace) return;
     try {
       setBusy(`photo-restore:${photo.id}`);
-      await restoreWorkspacePhoto(selectedWorkspace.id, photo.id);
+      await restoreWorkspacePhoto(selectedWorkspace, photo);
       setTrashedPhotos((prev) => prev.filter((p) => p.id !== photo.id));
       await refreshWorkspacePhotos(selectedWorkspace.id);
       showToast('Foto restaurada.', 'success');
@@ -1293,7 +1295,7 @@ export default function ReportsView({ userEmail = '', showToast = () => {}, onOp
     let successCount = 0;
     for (const photo of trashedPhotos) {
       try {
-        await restoreWorkspacePhoto(selectedWorkspace.id, photo.id);
+        await restoreWorkspacePhoto(selectedWorkspace, photo);
         successCount++;
       } catch (error) {
         console.error('Falha ao restaurar foto', photo.id, error);
@@ -1314,7 +1316,7 @@ export default function ReportsView({ userEmail = '', showToast = () => {}, onOp
     const restoredIds = new Set();
     for (const photo of photos) {
       try {
-        await restoreWorkspacePhoto(selectedWorkspace.id, photo.id);
+        await restoreWorkspacePhoto(selectedWorkspace, photo);
         restoredIds.add(photo.id);
       } catch (error) {
         console.error('Falha ao restaurar foto', photo.id, error);
@@ -1334,7 +1336,7 @@ export default function ReportsView({ userEmail = '', showToast = () => {}, onOp
     const restoredIds = new Set();
     for (const photoId of photoIds) {
       try {
-        await restoreWorkspacePhoto(selectedWorkspace.id, photoId);
+        await restoreWorkspacePhoto(selectedWorkspace, trashedPhotos.find((p) => p.id === photoId) || photoId);
         restoredIds.add(photoId);
       } catch (error) {
         console.error('Falha ao restaurar foto', photoId, error);
@@ -1365,7 +1367,7 @@ export default function ReportsView({ userEmail = '', showToast = () => {}, onOp
     if (!selectedWorkspace) return;
     setBusy('archive-old-trash');
     try {
-      const result = await archiveTrashedPhotosOlderThan(selectedWorkspace.id, days);
+      const result = await archiveTrashedPhotosOlderThan(selectedWorkspace, days);
       const count = result?.data?.count || 0;
       if (count > 0) {
         showToast(`${count} foto(s) arquivada(s).`, 'success');
@@ -1389,7 +1391,7 @@ export default function ReportsView({ userEmail = '', showToast = () => {}, onOp
     const deletedIds = new Set();
     for (const photoId of photoIds) {
       try {
-        await deleteReportWorkspacePhoto(selectedWorkspace.id, photoId);
+        await deleteReportWorkspacePhoto(selectedWorkspace, trashedPhotos.find((p) => p.id === photoId) || photoId);
         deletedIds.add(photoId);
       } catch (error) {
         console.error('Falha ao excluir foto permanentemente', photoId, error);
@@ -1406,7 +1408,7 @@ export default function ReportsView({ userEmail = '', showToast = () => {}, onOp
     if (!selectedWorkspace || trashedPhotos.length === 0) return;
     setBusy('empty-trash');
     try {
-      const result = await emptyWorkspacePhotoTrash(selectedWorkspace.id);
+      const result = await emptyWorkspacePhotoTrash(selectedWorkspace);
       const count = result?.data?.count || trashedPhotos.length;
       showToast(`${count} foto(s) removida(s) permanentemente.`, 'success');
       setTrashedPhotos([]);
@@ -1421,7 +1423,7 @@ export default function ReportsView({ userEmail = '', showToast = () => {}, onOp
     if (!selectedWorkspace || trashedPhotos.length === 0) return;
     setBusy('archive-all-trash');
     try {
-      const result = await archiveAllTrashedPhotos(selectedWorkspace.id);
+      const result = await archiveAllTrashedPhotos(selectedWorkspace);
       const count = result?.data?.count ?? trashedPhotos.length;
       if (count > 0) {
         showToast(`${count} foto(s) arquivada(s).`, 'success');
@@ -1441,7 +1443,7 @@ export default function ReportsView({ userEmail = '', showToast = () => {}, onOp
     if (!selectedWorkspace) return;
     try {
       setBusy('reorder');
-      await reorderWorkspacePhotos(selectedWorkspace.id, mode, { updatedBy: userEmail || 'web' });
+      await reorderWorkspacePhotos(selectedWorkspace, mode, { updatedBy: userEmail || 'web' });
       await refreshWorkspacePhotos(selectedWorkspace.id);
       showToast('Ordenacao aplicada.', 'success');
     } catch (error) {
@@ -1470,7 +1472,7 @@ export default function ReportsView({ userEmail = '', showToast = () => {}, onOp
 
     try {
       setBusy('reorder');
-      await reorderWorkspacePhotosManual(selectedWorkspace.id, newPhotoIds, { updatedBy: userEmail || 'web' });
+      await reorderWorkspacePhotosManual(selectedWorkspace, newPhotoIds, { updatedBy: userEmail || 'web' });
       await refreshWorkspacePhotos(selectedWorkspace.id);
     } catch (error) {
       showToast(error?.message || 'Erro ao salvar ordem manual.', 'error');
@@ -1485,7 +1487,7 @@ export default function ReportsView({ userEmail = '', showToast = () => {}, onOp
     if (!selectedWorkspace?.id) { showToast('Selecione um workspace para gerar o KMZ.', 'error'); return; }
     try {
       setBusy('workspace-kmz');
-      const result = await requestWorkspaceKmz(selectedWorkspace.id, { updatedBy: userEmail || 'web' });
+      const result = await requestWorkspaceKmz(selectedWorkspace, { updatedBy: userEmail || 'web' });
       const requestEntry = result?.data || {};
       setWorkspaceKmzRequests((prev) => ({ ...prev, [selectedWorkspace.id]: requestEntry }));
       showToast('KMZ com fotos enfileirado para o workspace atual.', 'success');
@@ -1614,7 +1616,7 @@ export default function ReportsView({ userEmail = '', showToast = () => {}, onOp
             manualOverride: Boolean(nextTowerId),
           };
           try {
-            const result = await saveReportWorkspacePhoto(workspace.id, photo.id, nextData, { updatedBy: userEmail || 'web' });
+            const result = await saveReportWorkspacePhoto(workspace, photo, nextData, { updatedBy: userEmail || 'web' });
             const savedPhoto = result?.data || { ...photo, ...nextData };
             setWorkspacePhotos((prev) => prev.map((p) => (p.id === photo.id ? savedPhoto : p)));
             setWorkspacePhotoDrafts((prev) => ({ ...prev, [photo.id]: buildWorkspacePhotoDraft(savedPhoto) }));
@@ -1662,7 +1664,7 @@ export default function ReportsView({ userEmail = '', showToast = () => {}, onOp
     if (!selectedProjectId || !dossier?.id) return;
     try {
       setBusy(`dossier-preflight:${dossier.id}`);
-      const result = await runProjectDossierPreflight(selectedProjectId, dossier.id);
+      const result = await runProjectDossierPreflight(selectedProjectId, dossier);
       setProjectDossierPreflights((prev) => ({ ...prev, [dossier.id]: result?.data || null }));
       showToast('Preflight do dossie executado.', 'success');
     } catch (error) {
@@ -1676,7 +1678,7 @@ export default function ReportsView({ userEmail = '', showToast = () => {}, onOp
     if (!selectedProjectId || !dossier?.id) return;
     try {
       setBusy(`dossier-generate:${dossier.id}`);
-      const result = await generateProjectDossier(selectedProjectId, dossier.id);
+      const result = await generateProjectDossier(selectedProjectId, dossier);
       const savedDossier = result?.data;
       if (savedDossier?.id) {
         setProjectDossiers((prev) => prev.map((item) => (item.id === savedDossier.id ? savedDossier : item)));
@@ -1784,7 +1786,7 @@ export default function ReportsView({ userEmail = '', showToast = () => {}, onOp
     if (!compound?.id) return;
     try {
       setBusy(`compound-update:${compound.id}`);
-      const result = await updateReportCompound(compound.id, {
+      const result = await updateReportCompound(compound, {
         nome: String(draft.nome || '').trim() || compound.nome,
         sharedTextsJson: buildSharedTextsPayload(draft),
       }, { updatedBy: userEmail || 'web' });
@@ -1812,7 +1814,7 @@ export default function ReportsView({ userEmail = '', showToast = () => {}, onOp
     if (!compound?.id || !workspaceId) { showToast('Selecione um workspace para adicionar ao relatorio composto.', 'error'); return null; }
     try {
       setBusy(`compound-add:${compound.id}`);
-      const result = await addWorkspaceToReportCompound(compound.id, workspaceId, { updatedBy: userEmail || 'web' });
+      const result = await addWorkspaceToReportCompound(compound, workspaceId, { updatedBy: userEmail || 'web' });
       const savedCompound = result?.data;
       if (savedCompound?.id) setCompounds((prev) => prev.map((item) => (item.id === savedCompound.id ? savedCompound : item)));
       if (!workspaceIdArg) setCompoundWorkspaceSelections((prev) => ({ ...prev, [compound.id]: '' }));
@@ -1831,7 +1833,7 @@ export default function ReportsView({ userEmail = '', showToast = () => {}, onOp
     if (!compound?.id) return;
     try {
       setBusy(`compound-preflight:${compound.id}`);
-      const result = await runReportCompoundPreflight(compound.id);
+      const result = await runReportCompoundPreflight(compound);
       setCompoundPreflights((prev) => ({ ...prev, [compound.id]: result?.data || null }));
       showToast('Preflight do relatorio composto executado.', 'success');
     } catch (error) {
@@ -1845,7 +1847,7 @@ export default function ReportsView({ userEmail = '', showToast = () => {}, onOp
     if (!compound?.id) return;
     try {
       setBusy(`compound-generate:${compound.id}`);
-      const result = await generateReportCompound(compound.id, options);
+      const result = await generateReportCompound(compound, options);
       const savedCompound = result?.data;
       if (savedCompound?.id) setCompounds((prev) => prev.map((item) => (item.id === savedCompound.id ? savedCompound : item)));
       else await refreshCompounds();
@@ -1867,7 +1869,7 @@ export default function ReportsView({ userEmail = '', showToast = () => {}, onOp
     if (!compound?.id) return;
     try {
       setBusy(`compound-update-sig:${compound.id}`);
-      const result = await updateReportCompound(compound.id, {
+      const result = await updateReportCompound(compound, {
         sharedTextsJson: {
           ...(compound.sharedTextsJson || {}),
           elaboradores: elaboradoresArr,
@@ -1896,7 +1898,7 @@ export default function ReportsView({ userEmail = '', showToast = () => {}, onOp
     [nextOrder[currentIndex], nextOrder[targetIndex]] = [nextOrder[targetIndex], nextOrder[currentIndex]];
     try {
       setBusy(`compound-reorder:${compound.id}:${workspaceId}`);
-      const result = await reorderReportCompound(compound.id, nextOrder, { updatedBy: userEmail || 'web' });
+      const result = await reorderReportCompound(compound, nextOrder, { updatedBy: userEmail || 'web' });
       const savedCompound = result?.data;
       if (savedCompound?.id) setCompounds((prev) => prev.map((item) => (item.id === savedCompound.id ? savedCompound : item)));
       showToast('Ordem do relatorio composto atualizada.', 'success');
@@ -1911,7 +1913,7 @@ export default function ReportsView({ userEmail = '', showToast = () => {}, onOp
     if (!compound?.id || !workspaceId) return;
     try {
       setBusy(`compound-remove:${compound.id}:${workspaceId}`);
-      await removeWorkspaceFromReportCompound(compound.id, workspaceId, { updatedBy: userEmail || 'web' });
+      await removeWorkspaceFromReportCompound(compound, workspaceId, { updatedBy: userEmail || 'web' });
     } catch (error) {
       showToast(error?.message || 'Erro ao remover workspace do relatorio composto.', 'error');
     } finally {
@@ -1923,7 +1925,7 @@ export default function ReportsView({ userEmail = '', showToast = () => {}, onOp
     if (!compound?.id) return;
     try {
       setBusy(`compound-trash:${compound.id}`);
-      await trashReportCompound(compound.id);
+      await trashReportCompound(compound);
       showToast('Relatorio composto movido para lixeira.', 'success');
     } catch (error) {
       showToast(error?.message || 'Erro ao mover relatorio composto para lixeira.', 'error');
@@ -1936,7 +1938,7 @@ export default function ReportsView({ userEmail = '', showToast = () => {}, onOp
     if (!compound?.id) return;
     try {
       setBusy(`compound-restore:${compound.id}`);
-      await restoreReportCompound(compound.id);
+      await restoreReportCompound(compound);
       showToast('Relatorio composto restaurado.', 'success');
     } catch (error) {
       showToast(error?.message || 'Erro ao restaurar relatorio composto.', 'error');
@@ -1949,7 +1951,7 @@ export default function ReportsView({ userEmail = '', showToast = () => {}, onOp
     if (!compound?.id) return;
     try {
       setBusy(`compound-delete:${compound.id}`);
-      await deleteReportCompound(compound.id);
+      await deleteReportCompound(compound);
       showToast('Relatorio composto removido permanentemente.', 'success');
     } catch (error) {
       showToast(error?.message || 'Erro ao remover relatorio composto.', 'error');
@@ -1962,7 +1964,7 @@ export default function ReportsView({ userEmail = '', showToast = () => {}, onOp
     if (!selectedProjectId || !dossier?.id) return;
     try {
       setBusy(`dossier-trash:${dossier.id}`);
-      await trashProjectDossier(selectedProjectId, dossier.id);
+      await trashProjectDossier(selectedProjectId, dossier);
       showToast('Dossie movido para lixeira.', 'success');
     } catch (error) {
       showToast(error?.message || 'Erro ao mover dossie para lixeira.', 'error');
@@ -1975,7 +1977,7 @@ export default function ReportsView({ userEmail = '', showToast = () => {}, onOp
     if (!selectedProjectId || !dossier?.id) return;
     try {
       setBusy(`dossier-restore:${dossier.id}`);
-      await restoreProjectDossier(selectedProjectId, dossier.id);
+      await restoreProjectDossier(selectedProjectId, dossier);
       showToast('Dossie restaurado.', 'success');
     } catch (error) {
       showToast(error?.message || 'Erro ao restaurar dossie.', 'error');
@@ -1988,7 +1990,7 @@ export default function ReportsView({ userEmail = '', showToast = () => {}, onOp
     if (!selectedProjectId || !dossier?.id) return;
     try {
       setBusy(`dossier-delete:${dossier.id}`);
-      await deleteProjectDossier(selectedProjectId, dossier.id);
+      await deleteProjectDossier(selectedProjectId, dossier);
       showToast('Dossie removido permanentemente.', 'success');
     } catch (error) {
       showToast(error?.message || 'Erro ao remover dossie.', 'error');
@@ -2001,7 +2003,7 @@ export default function ReportsView({ userEmail = '', showToast = () => {}, onOp
     if (!workspace?.id) return;
     try {
       setBusy(`workspace-trash:${workspace.id}`);
-      await trashReportWorkspace(workspace.id);
+      await trashReportWorkspace(workspace);
       showToast('Workspace movido para lixeira.', 'success');
     } catch (error) {
       showToast(error?.message || 'Erro ao mover workspace para lixeira.', 'error');
@@ -2014,7 +2016,7 @@ export default function ReportsView({ userEmail = '', showToast = () => {}, onOp
     if (!workspace?.id) return;
     try {
       setBusy(`workspace-restore:${workspace.id}`);
-      await restoreReportWorkspace(workspace.id);
+      await restoreReportWorkspace(workspace);
       showToast('Workspace restaurado.', 'success');
     } catch (error) {
       showToast(error?.message || 'Erro ao restaurar workspace.', 'error');
@@ -2027,7 +2029,7 @@ export default function ReportsView({ userEmail = '', showToast = () => {}, onOp
     if (!workspace?.id) return;
     try {
       setBusy(`workspace-delete:${workspace.id}`);
-      await deleteReportWorkspace(workspace.id);
+      await deleteReportWorkspace(workspace);
       showToast('Workspace removido permanentemente.', 'success');
     } catch (error) {
       showToast(error?.message || 'Erro ao remover workspace.', 'error');

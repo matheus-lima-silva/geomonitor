@@ -237,7 +237,9 @@ function ConditionRow({ item, onEdit, onRemove, saving }) {
 // ---------------------------------------------------------------------------
 // Componente principal
 // ---------------------------------------------------------------------------
-function LicenseConditionsSection({ licenseId, onChange, showToast }) {
+function LicenseConditionsSection({ licenseId, license = null, onChange, showToast }) {
+  // Com a licenca em maos (detalhe), listar/criar seguem os `_links` dela.
+  const licenseRef = license?.id === licenseId ? license : licenseId;
   const isAutonomous = useMemo(() => Boolean(String(licenseId || '').trim()), [licenseId]);
 
   const [items, setItems] = useState([]);
@@ -263,12 +265,12 @@ function LicenseConditionsSection({ licenseId, onChange, showToast }) {
       return undefined;
     }
     setLoading(true);
-    listConditions(licenseId)
+    listConditions(licenseRef)
       .then((list) => { if (!cancelled) setItems(list); })
       .catch((err) => { if (!cancelled) showToast?.(err?.message || 'Erro ao carregar condicionantes.', 'error'); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [licenseId, isAutonomous, showToast]);
+  }, [licenseId, licenseRef, isAutonomous, showToast]);
 
   const openCreate = useCallback(() => {
     setDraft(emptyDraft());
@@ -317,8 +319,8 @@ function LicenseConditionsSection({ licenseId, onChange, showToast }) {
     setBusyId(isNew ? 'new' : draft.id);
     try {
       const saved = isNew
-        ? await createCondition(licenseId, { ...draft, id: undefined })
-        : await updateCondition({ id: draft.id }, draft);
+        ? await createCondition(licenseRef, { ...draft, id: undefined })
+        : await updateCondition(items.find((c) => c.id === draft.id) || { id: draft.id }, draft);
       setItems((prev) => {
         if (isNew) return [...prev, saved];
         return prev.map((it) => (it.id === saved.id ? saved : it));
@@ -330,7 +332,7 @@ function LicenseConditionsSection({ licenseId, onChange, showToast }) {
     } finally {
       setBusyId(null);
     }
-  }, [draft, editingId, isAutonomous, items, licenseId, showToast, closeEditor]);
+  }, [draft, editingId, isAutonomous, items, licenseRef, showToast, closeEditor]);
 
   // Delete (com confirmacao)
   const confirmDelete = useCallback(async () => {
@@ -343,7 +345,7 @@ function LicenseConditionsSection({ licenseId, onChange, showToast }) {
     }
     setBusyId(item.id);
     try {
-      await deleteCondition({ id: item.id });
+      await deleteCondition(item);
       setItems((prev) => prev.filter((x) => x.id !== item.id));
       showToast?.('Condicionante removida.', 'success');
     } catch (err) {

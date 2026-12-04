@@ -103,7 +103,7 @@ function generatePaginationLinks(req, { page, limit, total, collectionPath }) {
  * Envelopa uma lista paginada no formato padronizado com _links de paginacao
  * e _links por item. Use em GET de colecoes.
  */
-function createPaginatedHateoasResponse(req, items, { entityType, page, limit, total, collectionPath }) {
+function createPaginatedHateoasResponse(req, items, { entityType, page, limit, total, collectionPath, mapItem }) {
     const resolvedCollectionPath = collectionPath || entityType;
     const pagination = {
         page: Math.max(1, Number(page) || 1),
@@ -112,9 +112,12 @@ function createPaginatedHateoasResponse(req, items, { entityType, page, limit, t
     };
     pagination.totalPages = Math.max(1, Math.ceil(pagination.total / pagination.limit));
 
-    const hydrated = (Array.isArray(items) ? items : []).map((item) =>
-        createHateoasResponse(req, item, entityType, item.id),
-    );
+    // `mapItem(item)` substitui o CRUD padrao (self/update/delete/collection) quando
+    // o item nao tem essas rotas — ex.: alertas so tem ack, auditoria e so leitura.
+    const toItem = typeof mapItem === 'function'
+        ? mapItem
+        : (item) => createHateoasResponse(req, item, entityType, item.id);
+    const hydrated = (Array.isArray(items) ? items : []).map(toItem);
 
     return {
         data: hydrated,
@@ -131,15 +134,20 @@ function createPaginatedHateoasResponse(req, items, { entityType, page, limit, t
 function createResourceHateoasResponse(req, data, resourcePath, options = {}) {
     const baseUrl = resolveApiBaseUrl(req);
     const normalizedPath = String(resourcePath || '').replace(/^\/+/, '');
-    const normalizedCollectionPath = String(
+    const normalizedCollectionPath = options.collectionPath === false ? '' : String(
         options.collectionPath || normalizedPath.split('/').slice(0, -1).join('/'),
     ).replace(/^\/+/, '');
 
-    const links = {
-        self: { href: buildApiHref(baseUrl, normalizedPath), method: 'GET' },
-    };
+    // `selfPath` aponta o self para a representacao legivel quando o recurso nao
+    // tem GET proprio; `allowSelf: false` omite o self; `collectionPath: false`
+    // omite a colecao (nem todo recurso tem GET de listagem).
+    const links = {};
+    if (options.allowSelf !== false) {
+        const selfPath = String(options.selfPath || normalizedPath).replace(/^\/+/, '');
+        links.self = { href: buildApiHref(baseUrl, selfPath), method: 'GET' };
+    }
 
-    if (normalizedCollectionPath) {
+    if (normalizedCollectionPath && options.collectionPath !== false) {
         links.collection = { href: buildApiHref(baseUrl, normalizedCollectionPath), method: 'GET' };
     }
 

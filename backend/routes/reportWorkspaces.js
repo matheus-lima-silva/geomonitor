@@ -129,6 +129,18 @@ function createWorkspacePhotoResponse(req, workspaceId, photo) {
         };
     }
 
+    // Transicoes de estado validas (ativa -> lixeira -> arquivo).
+    const photoBase = `${resolveApiBaseUrl(req)}/report-workspaces/${workspaceId}/photos/${photoId}`;
+    if (photo.archivedAt) {
+        extraLinks.unarchiveToTrash = { href: `${photoBase}/unarchive-to-trash`, method: 'POST' };
+    } else if (photo.deletedAt) {
+        extraLinks.restore = { href: `${photoBase}/restore`, method: 'POST' };
+        extraLinks.archive = { href: `${photoBase}/archive`, method: 'POST' };
+        extraLinks.delete = { href: photoBase, method: 'DELETE' };
+    } else {
+        extraLinks.trash = { href: `${photoBase}/trash`, method: 'POST' };
+    }
+
     // Corte do rodape da marca d'agua (lightbox). Undo so quando ha historico.
     if (photo.mediaAssetId) {
         extraLinks.cropFooter = {
@@ -155,6 +167,19 @@ function createWorkspacePhotoResponse(req, workspaceId, photo) {
     );
 }
 
+// Links das colecoes de fotos do workspace (respostas de acoes em lote).
+function workspacePhotoCollectionLinks(req, workspaceId) {
+    const base = `${resolveApiBaseUrl(req)}/report-workspaces/${workspaceId}`;
+    return {
+        workspace: { href: base, method: 'GET' },
+        photos: { href: `${base}/photos`, method: 'GET' },
+        trashedPhotos: { href: `${base}/photos/trash`, method: 'GET' },
+        emptyTrash: { href: `${base}/photos/trash`, method: 'DELETE' },
+        archiveAllTrash: { href: `${base}/photos/archive-all-trash`, method: 'POST' },
+        archiveTrashOlderThan: { href: `${base}/photos/archive-trash-older-than`, method: 'POST' },
+    };
+}
+
 // Links HATEOAS padronizados para um recurso de membro.
 // O recurso "membro" e identificado pelo par (workspaceId, userId), entao
 // o path canonico e /report-workspaces/:id/members/:userId.
@@ -165,6 +190,7 @@ function createMemberHateoasResponse(req, workspaceId, member, { allowDelete = t
         member,
         `report-workspaces/${workspaceId}/members/${userId}`,
         {
+            allowSelf: false,
             allowUpdate: false,
             allowDelete,
             collectionPath: `report-workspaces/${workspaceId}/members`,
@@ -181,15 +207,27 @@ function createMemberHateoasResponse(req, workspaceId, member, { allowDelete = t
 // Monta a resposta HATEOAS de um workspace inserindo o campo currentUserRole
 // e um link extra para a sub-resource /members. Precisa fazer merge manual
 // porque createHateoasResponse sobrescreve _links.
-function buildWorkspaceResponse(req, workspace, { currentUserRole }) {
+function buildWorkspaceResponse(req, workspace, { currentUserRole } = {}) {
     const base = createHateoasResponse(req, workspace, 'report-workspaces', workspace.id);
+    const wsBase = `${resolveApiBaseUrl(req)}/report-workspaces/${workspace.id}`;
     const links = {
         ...base._links,
-        members: {
-            href: `${resolveApiBaseUrl(req)}/report-workspaces/${workspace.id}/members`,
-            method: 'GET',
-        },
+        members: { href: `${wsBase}/members`, method: 'GET' },
+        ...workspacePhotoCollectionLinks(req, workspace.id),
+        import: { href: `${wsBase}/import`, method: 'POST' },
+        organizePhotos: { href: `${wsBase}/photos/organize`, method: 'POST' },
+        reorderPhotos: { href: `${wsBase}/photos/reorder`, method: 'POST' },
+        manualOrderPhotos: { href: `${wsBase}/photos/manual-order`, method: 'POST' },
+        cropFooterBatch: { href: `${wsBase}/photos/crop-footer-batch`, method: 'POST' },
+        requestKmz: { href: `${wsBase}/kmz`, method: 'POST' },
     };
+    delete links.workspace; // ja e o self
+    // Lixeira do workspace: trash quando ativo, restore quando ja na lixeira.
+    if (workspace.deletedAt) {
+        links.restore = { href: `${wsBase}/restore`, method: 'POST' };
+    } else {
+        links.trash = { href: `${wsBase}/trash`, method: 'POST' };
+    }
     if (workspace.inspectionId) {
         links.inspection = {
             href: `${resolveApiBaseUrl(req)}/inspections/${workspace.inspectionId}`,
@@ -220,10 +258,6 @@ function buildWorkspaceKmzLinks(req, workspaceId, requestEntry) {
     if (outputKmzMediaId) {
         links.download = {
             href: `${resolveApiBaseUrl(req)}/media/${outputKmzMediaId}/access-url`,
-            method: 'GET',
-        };
-        links.media = {
-            href: `${resolveApiBaseUrl(req)}/media/${outputKmzMediaId}`,
             method: 'GET',
         };
     }
@@ -352,7 +386,7 @@ router.post('/', verifyToken, requireEditor, validateBody(workspaceCreateSchema)
 
     return res.status(201).json({
         status: 'success',
-        data: createHateoasResponse(req, saved || payload, 'report-workspaces', payload.id),
+        data: buildWorkspaceResponse(req, { ...(saved || payload), id: payload.id }),
     });
 }));
 
@@ -378,7 +412,7 @@ router.put('/:id', verifyToken, requireEditor, requireWorkspaceWrite, validateBo
     // Fix REST: PUT retorna 200 (nao 201 — aquele e pra POST create).
     return res.status(200).json({
         status: 'success',
-        data: createHateoasResponse(req, saved || payload, 'report-workspaces', req.params.id),
+        data: buildWorkspaceResponse(req, { ...(saved || payload), id: req.params.id }),
     });
 }));
 
@@ -390,7 +424,7 @@ router.post('/:id/trash', verifyToken, requireEditor, requireWorkspaceWrite, asy
             { ...current, deletedAt: new Date().toISOString(), updatedBy: req.user?.email || 'API' },
             { merge: true },
         );
-        return res.status(200).json({ status: 'success', data: createHateoasResponse(req, saved || current, 'report-workspaces', req.params.id) });
+        return res.status(200).json({ status: 'success', data: buildWorkspaceResponse(req, { ...(saved || current), id: req.params.id }) });
     } catch (error) {
         console.error('[report-workspaces API] Error POST /:id/trash:', error);
         return res.status(500).json({ status: 'error', message: 'Erro ao mover workspace para lixeira' });
@@ -406,7 +440,7 @@ router.post('/:id/restore', verifyToken, requireEditor, requireWorkspaceWrite, a
             { ...rest, deletedAt: null, updatedBy: req.user?.email || 'API' },
             { merge: true },
         );
-        return res.status(200).json({ status: 'success', data: createHateoasResponse(req, saved || rest, 'report-workspaces', req.params.id) });
+        return res.status(200).json({ status: 'success', data: buildWorkspaceResponse(req, { ...(saved || rest), id: req.params.id }) });
     } catch (error) {
         console.error('[report-workspaces API] Error POST /:id/restore:', error);
         return res.status(500).json({ status: 'error', message: 'Erro ao restaurar workspace da lixeira' });
@@ -487,7 +521,7 @@ router.post('/:id/import', verifyToken, requireEditor, requireWorkspaceWrite, as
 
         return res.status(200).json({
             status: 'success',
-            data: createHateoasResponse(req, saved || nextData, 'report-workspaces', workspaceId),
+            data: buildWorkspaceResponse(req, { ...(saved || nextData), id: workspaceId }),
         });
     } catch (error) {
         console.error('[report-workspaces API] Error POST /:id/import:', error);
@@ -525,6 +559,20 @@ router.get('/:id/photos/trash', verifyToken, requireActiveUser, requireWorkspace
     }
 });
 
+// Leitura de uma foto do workspace (alvo do link `self`). Declarada depois de
+// /photos/trash para que "trash" nao seja lido como photoId.
+router.get('/:id/photos/:photoId', verifyToken, requireActiveUser, requireWorkspaceRead, asyncHandler(async (req, res) => {
+    const workspaceId = normalizeText(req.params.id);
+    const photo = await reportPhotoRepository.getById(normalizeText(req.params.photoId));
+    if (!photo || photo.workspaceId !== workspaceId) {
+        return res.status(404).json({ status: 'error', message: 'Foto nao vinculada a este workspace ou nao encontrada' });
+    }
+    return res.status(200).json({
+        status: 'success',
+        data: createWorkspacePhotoResponse(req, workspaceId, photo),
+    });
+}));
+
 router.post('/:id/photos/:photoId/trash', verifyToken, requireEditor, requireWorkspaceWrite, async (req, res) => {
     try {
         const workspaceId = normalizeText(req.params.id);
@@ -535,11 +583,12 @@ router.post('/:id/photos/:photoId/trash', verifyToken, requireEditor, requireWor
             return res.status(404).json({ status: 'error', message: 'Foto nao vinculada a este workspace ou nao encontrada' });
         }
 
-        await reportPhotoRepository.softDelete(photoId);
+        const trashed = await reportPhotoRepository.softDelete(photoId);
 
         return res.status(200).json({
             status: 'success',
             message: 'Foto movida para lixeira',
+            data: createWorkspacePhotoResponse(req, workspaceId, trashed || photo),
         });
     } catch (error) {
         console.error('[report-workspaces API] Error POST /:id/photos/:photoId/trash:', error);
@@ -557,11 +606,12 @@ router.post('/:id/photos/:photoId/restore', verifyToken, requireEditor, requireW
             return res.status(404).json({ status: 'error', message: 'Foto nao vinculada a este workspace ou nao encontrada' });
         }
 
-        await reportPhotoRepository.restore(photoId);
+        const restored = await reportPhotoRepository.restore(photoId);
 
         return res.status(200).json({
             status: 'success',
             message: 'Foto restaurada da lixeira',
+            data: createWorkspacePhotoResponse(req, workspaceId, restored || photo),
         });
     } catch (error) {
         console.error('[report-workspaces API] Error POST /:id/photos/:photoId/restore:', error);
@@ -589,7 +639,11 @@ router.post('/:id/photos/:photoId/archive', verifyToken, requireEditor, requireW
             });
         }
 
-        return res.status(200).json({ status: 'success', message: 'Foto arquivada' });
+        return res.status(200).json({
+            status: 'success',
+            message: 'Foto arquivada',
+            data: createWorkspacePhotoResponse(req, workspaceId, updated),
+        });
     } catch (error) {
         console.error('[report-workspaces API] Error POST /:id/photos/:photoId/archive:', error);
         return res.status(500).json({ status: 'error', message: 'Erro ao arquivar foto' });
@@ -616,7 +670,7 @@ router.post('/:id/photos/archive-trash-older-than', verifyToken, requireEditor, 
         return res.status(200).json({
             status: 'success',
             message: `${count} foto(s) arquivada(s)`,
-            data: { count, days },
+            data: { count, days, _links: workspacePhotoCollectionLinks(req, workspaceId) },
         });
     } catch (error) {
         console.error('[report-workspaces API] Error POST /:id/photos/archive-trash-older-than:', error);
@@ -638,7 +692,7 @@ router.post('/:id/photos/archive-all-trash', verifyToken, requireEditor, require
         return res.status(200).json({
             status: 'success',
             message: `${count} foto(s) arquivada(s)`,
-            data: { count },
+            data: { count, _links: workspacePhotoCollectionLinks(req, workspaceId) },
         });
     } catch (error) {
         console.error('[report-workspaces API] Error POST /:id/photos/archive-all-trash:', error);
@@ -666,7 +720,11 @@ router.post('/:id/photos/:photoId/unarchive-to-trash', verifyToken, requireEdito
             });
         }
 
-        return res.status(200).json({ status: 'success', message: 'Foto devolvida para a lixeira' });
+        return res.status(200).json({
+            status: 'success',
+            message: 'Foto devolvida para a lixeira',
+            data: createWorkspacePhotoResponse(req, workspaceId, updated),
+        });
     } catch (error) {
         console.error('[report-workspaces API] Error POST /:id/photos/:photoId/unarchive-to-trash:', error);
         return res.status(500).json({ status: 'error', message: 'Erro ao desarquivar foto' });
@@ -715,7 +773,7 @@ router.delete('/:id/photos/trash', verifyToken, requireEditor, requireWorkspaceW
         return res.status(200).json({
             status: 'success',
             message: `${removed.length} foto(s) removida(s) permanentemente`,
-            data: { count: removed.length },
+            data: { count: removed.length, _links: workspacePhotoCollectionLinks(req, workspaceId) },
         });
     } catch (error) {
         console.error('[report-workspaces API] Error DELETE /:id/photos/trash:', error);
@@ -922,9 +980,11 @@ router.post('/:id/photos/crop-footer-batch', verifyToken, requireEditor, require
             skipped: [...skipped, ...result.skipped],
             photos: result.photos.map((photo) => createWorkspacePhotoResponse(req, workspaceId, photo)),
         }, `report-workspaces/${workspaceId}/photos/crop-footer-batch`, {
+            allowSelf: false,
             allowUpdate: false,
             allowDelete: false,
             collectionPath: `report-workspaces/${workspaceId}/photos`,
+            extraLinks: workspacePhotoCollectionLinks(req, workspaceId),
         }),
     });
 }));
@@ -942,9 +1002,11 @@ router.post('/:id/photos/purge-crop-backups', verifyToken, requireEditor, requir
         status: 'success',
         message: `${result.purged} backup(s) de corte apagado(s)`,
         data: createResourceHateoasResponse(req, result, `report-workspaces/${workspaceId}/photos/purge-crop-backups`, {
+            allowSelf: false,
             allowUpdate: false,
             allowDelete: false,
             collectionPath: `report-workspaces/${workspaceId}/photos`,
+            extraLinks: workspacePhotoCollectionLinks(req, workspaceId),
         }),
     });
 }));

@@ -10,7 +10,16 @@ vi.mock('../../utils/serviceFactory', () => ({
   }),
 }));
 
-import { cropWorkspacePhotoFooter, cropWorkspacePhotoFooterBatch, undoWorkspacePhotoFooterCrop } from '../reportWorkspaceService';
+import {
+  cropWorkspacePhotoFooter,
+  cropWorkspacePhotoFooterBatch,
+  listArchivedProjectPhotos,
+  listTrashedWorkspacePhotos,
+  restoreWorkspacePhoto,
+  saveReportWorkspacePhoto,
+  trashReportWorkspace,
+  undoWorkspacePhotoFooterCrop,
+} from '../reportWorkspaceService';
 
 describe('reportWorkspaceService — corte do rodape', () => {
   beforeEach(() => {
@@ -52,5 +61,58 @@ describe('reportWorkspaceService — corte do rodape', () => {
   it('propaga a mensagem e o status do backend em erro', async () => {
     global.fetch = vi.fn(async () => ({ ok: false, status: 409, json: async () => ({ message: 'Esta foto nao tem corte para desfazer.' }) }));
     await expect(undoWorkspacePhotoFooterCrop('RW-1', 'RPH-1')).rejects.toMatchObject({ status: 409, message: 'Esta foto nao tem corte para desfazer.' });
+  });
+});
+
+describe('reportWorkspaceService — HATEOAS', () => {
+  beforeEach(() => {
+    global.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ status: 'success', data: [] }) }));
+  });
+
+  afterEach(() => {
+    delete global.fetch;
+    vi.clearAllMocks();
+  });
+
+  const photo = {
+    id: 'RPH-1',
+    _links: {
+      restore: { href: 'http://interno:8080/api/report-workspaces/RW-1/photos/RPH-1/restore', method: 'POST' },
+      update: { href: 'http://interno:8080/api/report-workspaces/RW-1/photos/RPH-1', method: 'PUT' },
+    },
+  };
+
+  it('usa o link anunciado pelo recurso, reescrito para a base da API', async () => {
+    await restoreWorkspacePhoto({ id: 'RW-1' }, photo);
+    const [url, init] = global.fetch.mock.calls[0];
+    expect(url).toBe('https://geo.lima.rio.br/api/report-workspaces/RW-1/photos/RPH-1/restore');
+    expect(init.method).toBe('POST');
+  });
+
+  it('save usa o link update e manda o id da foto no corpo', async () => {
+    await saveReportWorkspacePhoto({ id: 'RW-1' }, photo, { caption: 'x' });
+    const [url, init] = global.fetch.mock.calls[0];
+    expect(url).toBe('https://geo.lima.rio.br/api/report-workspaces/RW-1/photos/RPH-1');
+    expect(init.method).toBe('PUT');
+    expect(JSON.parse(init.body).data).toEqual({ caption: 'x', id: 'RPH-1' });
+  });
+
+  it('sem o link (so o id, ou recurso sem a transicao) cai na URL montada', async () => {
+    await restoreWorkspacePhoto('RW-1', 'RPH-9');
+    expect(global.fetch.mock.calls[0][0]).toBe('https://geo.lima.rio.br/api/report-workspaces/RW-1/photos/RPH-9/restore');
+    await trashReportWorkspace({ id: 'RW-1', _links: {} });
+    expect(global.fetch.mock.calls[1][0]).toBe('https://geo.lima.rio.br/api/report-workspaces/RW-1/trash');
+  });
+
+  it('listas do workspace e do empreendimento seguem os links de colecao', async () => {
+    await listTrashedWorkspacePhotos({
+      id: 'RW-1',
+      _links: { trashedPhotos: { href: 'https://geo.lima.rio.br/api/report-workspaces/RW-1/photos/trash', method: 'GET' } },
+    });
+    expect(global.fetch.mock.calls[0][0]).toBe('https://geo.lima.rio.br/api/report-workspaces/RW-1/photos/trash');
+    expect(global.fetch.mock.calls[0][1].method).toBe('GET');
+    const items = await listArchivedProjectPhotos('P 1');
+    expect(global.fetch.mock.calls[1][0]).toBe('https://geo.lima.rio.br/api/projects/P%201/archived-photos');
+    expect(items).toEqual([]);
   });
 });

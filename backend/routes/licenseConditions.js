@@ -37,7 +37,7 @@ function createConditionResponse(req, condition) {
         },
     };
     return createResourceHateoasResponse(req, condition, resourcePath, {
-        collectionPath: 'license-conditions',
+        collectionPath: `licenses/${encodeURIComponent(condition.licenseId)}/conditions`,
         extraLinks,
     });
 }

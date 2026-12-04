@@ -1,4 +1,5 @@
 import { API_BASE_URL, getAuthToken } from '../utils/serviceFactory';
+import { resolveLink, resourceId } from '../utils/apiClient';
 
 async function requestTemplates(url, options = {}) {
   const token = await getAuthToken();
@@ -33,21 +34,26 @@ export async function createReportTemplate(payload, meta = {}) {
   });
 }
 
-export async function updateReportTemplate(id, payload, meta = {}) {
-  return requestTemplates(`${API_BASE_URL}/report-templates/${encodeURIComponent(id)}`, {
-    method: 'PUT',
+// `template` aceita o template (com `_links`) ou so o id.
+function templateLink(template, rel, suffix, method) {
+  const fallback = `${API_BASE_URL}/report-templates/${encodeURIComponent(resourceId(template))}${suffix}`;
+  return resolveLink(template, rel, fallback, method, API_BASE_URL);
+}
+
+export async function updateReportTemplate(template, payload, meta = {}) {
+  const link = templateLink(template, 'update', '', 'PUT');
+  return requestTemplates(link.href, {
+    method: link.method,
     body: JSON.stringify({ data: payload, meta }),
   });
 }
 
-export async function deleteReportTemplate(id) {
-  return requestTemplates(`${API_BASE_URL}/report-templates/${encodeURIComponent(id)}`, {
-    method: 'DELETE',
-  });
+export async function deleteReportTemplate(template) {
+  const link = templateLink(template, 'delete', '', 'DELETE');
+  return requestTemplates(link.href, { method: link.method });
 }
 
-export async function activateReportTemplate(id) {
-  return requestTemplates(`${API_BASE_URL}/report-templates/${encodeURIComponent(id)}/activate`, {
-    method: 'POST',
-  });
+export async function activateReportTemplate(template) {
+  const link = templateLink(template, 'activate', '/activate', 'POST');
+  return requestTemplates(link.href, { method: link.method });
 }

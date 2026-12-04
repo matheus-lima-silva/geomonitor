@@ -1,6 +1,6 @@
 import { normalizeErosionStatus } from '../features/shared/statusUtils';
 import { buildCriticalityInputFromErosion } from '../features/shared/viewUtils';
-import { extractApiErrorMessage, isNetworkFailureError, normalizeRequestError } from '../utils/apiClient';
+import { extractApiErrorMessage, isNetworkFailureError, normalizeRequestError, resolveLink } from '../utils/apiClient';
 import { API_BASE_URL, createCrudService, getAuthToken } from '../utils/serviceFactory';
 
 const erosionCrudService = createCrudService({
@@ -210,13 +210,16 @@ export async function generateFichaCadastroDocx({ projectId, erosionIds } = {}) 
   return result?.data || result;
 }
 
-export async function getReportJobStatus(jobId) {
+// `job` aceita a resposta da geracao ({ jobId, _links.job }) ou so o id do job.
+export async function getReportJobStatus(job) {
   const token = await getAuthToken();
+  const jobId = job && typeof job === 'object' ? job.jobId : job;
+  const link = resolveLink(job, 'job', `${API_BASE_URL}/report-jobs/${encodeURIComponent(jobId)}`, 'GET', API_BASE_URL);
 
   let result;
   try {
-    const response = await fetch(`${API_BASE_URL}/report-jobs/${encodeURIComponent(jobId)}`, {
-      method: 'GET',
+    const response = await fetch(link.href, {
+      method: link.method,
       headers: { 'Authorization': `Bearer ${token}` },
     });
     if (!response.ok) {
