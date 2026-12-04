@@ -88,7 +88,9 @@ describe('ProjectEnvironmentModal', () => {
     act(() => root.render(<ProjectEnvironmentModal project={project} erosions={EROSIONS} onClose={() => {}} />));
     expect(container.querySelector('[data-testid="environment-loading"]')).not.toBeNull();
     await flush();
-    expect(service.listTowerEnvironment).toHaveBeenCalledWith('BFLCHP');
+    // o empreendimento vai inteiro para os services seguirem os _links dele
+    expect(service.listTowerEnvironment).toHaveBeenCalledWith(project);
+    expect(service.listRainAlerts).toHaveBeenCalledWith(project);
     expect(container.querySelector('[data-testid="environment-profile-chart"]')).not.toBeNull();
     expect(container.querySelectorAll('[data-testid="segment"]')).toHaveLength(2);
     expect(container.querySelectorAll('[data-testid="erosion-marker"]')).toHaveLength(1);
@@ -155,7 +157,7 @@ describe('ProjectEnvironmentModal', () => {
     service.listTowerRisk.mockResolvedValue(RISK);
     act(() => root.render(<ProjectEnvironmentModal project={project} erosions={EROSIONS} onClose={() => {}} />));
     await flush();
-    expect(service.listTowerRisk).toHaveBeenCalledWith('BFLCHP');
+    expect(service.listTowerRisk).toHaveBeenCalledWith(project);
     expect(container.querySelector('#environment-indicator').value).toBe('risco');
     const cores = [...container.querySelectorAll('[data-testid="segment"]')].map((s) => s.getAttribute('data-color'));
     expect(cores).toEqual([CLASS_COLORS.baixa, CLASS_COLORS.muito_alta]);
@@ -241,7 +243,7 @@ describe('ProjectEnvironmentModal', () => {
     });
     act(() => root.render(<ProjectEnvironmentModal project={project} erosions={[]} onClose={() => {}} />));
     await flush();
-    expect(service.listRainAlerts).toHaveBeenCalledWith('BFLCHP');
+    expect(service.listRainAlerts).toHaveBeenCalledWith(project);
     const select = container.querySelector('#environment-indicator');
     expect([...select.querySelectorAll('option')].map((o) => o.value)).toContain('chuva');
     act(() => {

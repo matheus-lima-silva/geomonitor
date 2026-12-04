@@ -18,6 +18,7 @@ router.get('/:id/tower-environment', verifyToken, requireActiveUser, asyncHandle
         data: items,
         _links: {
             self: { href: `${base}/tower-environment`, method: 'GET' },
+            risk: { href: `${base}/tower-risk`, method: 'GET' },
             project: { href: base, method: 'GET' },
         },
     });
@@ -31,7 +32,8 @@ router.get('/:id/tower-risk', verifyToken, requireActiveUser, asyncHandler(async
         towerRiskRepository.listByProject(projectId),
         towerRiskRepository.getActiveModel(),
     ]);
-    const base = `${resolveApiBaseUrl(req)}/projects/${encodeURIComponent(projectId)}`;
+    const api = resolveApiBaseUrl(req);
+    const base = `${api}/projects/${encodeURIComponent(projectId)}`;
     return res.status(200).json({
         status: 'success',
         data: items,
@@ -44,6 +46,7 @@ router.get('/:id/tower-risk', verifyToken, requireActiveUser, asyncHandler(async
         _links: {
             self: { href: `${base}/tower-risk`, method: 'GET' },
             environment: { href: `${base}/tower-environment`, method: 'GET' },
+            rainAlerts: { href: `${api}/tower-risk/rain-alerts?projectId=${encodeURIComponent(projectId)}`, method: 'GET' },
             project: { href: base, method: 'GET' },
         },
     });
