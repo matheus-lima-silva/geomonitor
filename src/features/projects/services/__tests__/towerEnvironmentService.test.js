@@ -4,7 +4,9 @@ vi.mock('../../../../utils/apiClient', () => ({ fetchWithHateoas: vi.fn() }));
 vi.mock('../../../../utils/serviceFactory', () => ({ API_BASE_URL: 'http://api' }));
 
 import { fetchWithHateoas } from '../../../../utils/apiClient';
-import { indexByTower, listTowerEnvironment, listTowerRisk } from '../towerEnvironmentService';
+import {
+  indexByTower, listTowerEnvironment, listTowerRisk, listTowerRiskOverview,
+} from '../towerEnvironmentService';
 
 describe('towerEnvironmentService', () => {
   beforeEach(() => vi.mocked(fetchWithHateoas).mockReset());
@@ -29,5 +31,13 @@ describe('towerEnvironmentService', () => {
     expect(fetchWithHateoas).toHaveBeenCalledWith({ href: 'http://api/projects/ARAPCA/tower-risk', method: 'GET' });
     vi.mocked(fetchWithHateoas).mockResolvedValue({});
     expect(await listTowerRisk('X')).toEqual({ items: [], model: null });
+  });
+  it('busca o panorama de risco de todas as linhas', async () => {
+    const data = { projects: [{ projectId: 'ARAPCA' }], top: [{ towerNumber: '12' }], points: [['ARAPCA', '12', -22, -44, 0.4, 'muito_alta']] };
+    vi.mocked(fetchWithHateoas).mockResolvedValue({ data, model: { version: 'v1' } });
+    expect(await listTowerRiskOverview()).toEqual({ ...data, model: { version: 'v1' } });
+    expect(fetchWithHateoas).toHaveBeenCalledWith({ href: 'http://api/tower-risk/overview', method: 'GET' });
+    vi.mocked(fetchWithHateoas).mockResolvedValue({});
+    expect(await listTowerRiskOverview()).toEqual({ projects: [], top: [], points: [], model: null });
   });
 });

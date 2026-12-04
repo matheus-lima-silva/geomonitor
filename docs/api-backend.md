@@ -765,7 +765,14 @@ Tabela Postgres: `tower_environment` (migracao `0033`), preenchida por `backend/
 
 ---
 
+## Tower Risk (`/api/projects/:id/tower-risk` e `/api/tower-risk`)
+
+Tabelas Postgres: `risk_models` e `tower_risk` (migracao `0038`), preenchidas por `backend/scripts/trainTowerRisk.js --apply`.
+
+| Metodo | Rota | Permissao | Descricao |
+|---|---|---|---|
 | GET | `/api/projects/:id/tower-risk` | `requireActiveUser` | Risco de erosao por torre (Fase 7, tabela `tower_risk`): `towerNumber`, `probabilidade` (0 a 1, calibrada nas torres vistoriadas), `classe` (`baixa` < 10%, `moderada` < 20%, `alta` < 30%, `muito_alta`), `percentilLinha` (0 a 100 dentro do empreendimento), `motivos` (textos: fatores da RUSLE acima da mediana da linha, erosao ja cadastrada, alerta de solapamento fora do modelo), `modelVersion`, `computedAt`. Fora de `data`, `model` traz o modelo ativo (`version`, `escolhido` = `rusle` ou `completo`, `trainedAt`, `metrics` da validacao deixando um empreendimento de fora) ou `null`. Torres sem indice RUSLE nao aparecem. Link `environment` para o meio fisico |
+| GET | `/api/tower-risk/overview` | `requireActiveUser` | Panorama de todas as linhas para o Dashboard (Fase 6). `data.projects[]`: `projectId`, `nome`, `comRisco` (torres com risco), `porClasse` (contagem por classe), `altas` (alta + muito alta), `pctAltas`, `probMedia`, `probMax`, `erosoes` (cadastradas); ordenado por `pctAltas` e depois `probMedia`. `data.top[]`: torres de maior probabilidade de todas as linhas (`projectId`, `nome`, `towerNumber`, `probabilidade`, `classe`, `percentilLinha`, `motivos`); query `top` (1 a 200, padrao 30). Cada item traz `_links` `project`, `towerRisk` e `towerEnvironment`. `data.points[]`: pontos compactos para o mapa, `[projectId, towerNumber, latitude, longitude, probabilidade, classe]` (so torres com coordenada em `tower_environment`). Fora de `data`, `model` como na rota por empreendimento |
 
 ## Project Report Defaults (`/api/projects/:id/report-defaults`)
 
