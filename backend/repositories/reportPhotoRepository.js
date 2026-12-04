@@ -7,6 +7,23 @@ const {
 const { computeGeoDistance } = require('../utils/geoDistance');
 const reportDefaultsRepository = require('./reportDefaultsRepository');
 
+// Number(null) e Number('') valem 0: sem esta guarda, foto sem GPS ia para o banco
+// como 0,0 e distancia ausente virava 0 m ("na torre").
+function toFiniteOrNull(value) {
+    if (value === null || value === undefined || value === '') return null;
+    const n = Number(value);
+    return Number.isFinite(n) ? n : null;
+}
+
+// 0,0 e o "sem GPS" de drone, figura e celular sem fix: grava como ausente.
+function normalizeGps(lat, lon) {
+    const latitude = toFiniteOrNull(lat);
+    const longitude = toFiniteOrNull(lon);
+    if (latitude === null || longitude === null) return { latitude: null, longitude: null };
+    if (latitude === 0 && longitude === 0) return { latitude: null, longitude: null };
+    return { latitude, longitude };
+}
+
 function hydratePhotoRow(row) {
     return buildMetadata(row.payload, row);
 }
@@ -230,16 +247,16 @@ async function save(payload, options = {}) {
     // Fase 6.3: auto-popula distancias/flags geograficos via PostGIS. Pula quando a
     // curadoria foi feita manualmente (manual_override). Sem geometria/coords,
     // computeGeoDistance retorna null e os campos ficam como vieram.
+    const gps = normalizeGps(nextPayload.gpsLat, nextPayload.gpsLon);
     if (!nextPayload.manualOverride
         && nextPayload.projectId
-        && Number.isFinite(Number(nextPayload.gpsLat))
-        && Number.isFinite(Number(nextPayload.gpsLon))) {
+        && gps.latitude !== null) {
         try {
             const defaults = await reportDefaultsRepository.getByProjectId(nextPayload.projectId);
             const geo = await computeGeoDistance({
                 projectId: nextPayload.projectId,
-                lat: nextPayload.gpsLat,
-                lon: nextPayload.gpsLon,
+                lat: gps.latitude,
+                lon: gps.longitude,
                 faixaBufferM: defaults?.faixaBufferMetersSide,
                 towerRadiusM: defaults?.baseTowerRadiusMeters,
             });
@@ -303,12 +320,12 @@ async function save(payload, options = {}) {
             Boolean(nextPayload.includeInReport),
             normalizeText(nextPayload.caption) || null,
             nextPayload.captureAt ? new Date(nextPayload.captureAt) : null,
-            Number.isFinite(Number(nextPayload.gpsLat)) ? Number(nextPayload.gpsLat) : null,
-            Number.isFinite(Number(nextPayload.gpsLon)) ? Number(nextPayload.gpsLon) : null,
+            gps.latitude,
+            gps.longitude,
             nextPayload.insideRightOfWay === true,
             nextPayload.insideTowerRadius === true,
-            Number.isFinite(Number(nextPayload.distanceToAxisM)) ? Number(nextPayload.distanceToAxisM) : null,
-            Number.isFinite(Number(nextPayload.distanceToTowerM)) ? Number(nextPayload.distanceToTowerM) : null,
+            toFiniteOrNull(nextPayload.distanceToAxisM),
+            toFiniteOrNull(nextPayload.distanceToTowerM),
             normalizeText(nextPayload.curationStatus) || 'draft',
             nextPayload.manualOverride === true,
             Number.isFinite(Number(nextPayload.sortOrder)) ? Number(nextPayload.sortOrder) : 0,
