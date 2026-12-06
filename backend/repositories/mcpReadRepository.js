@@ -1,4 +1,5 @@
 const { postgresStore, normalizeText } = require('./common');
+const { pointInPolygonSql } = require('../utils/pointInPolygonSql');
 
 // Consultas somente leitura usadas pelas ferramentas do MCP (docs/plans/mcp-geomonitor.md).
 // Tudo parametrizado: as ferramentas nunca montam SQL a partir do que o cliente manda.
@@ -75,9 +76,9 @@ async function getPointContext(lat, lon, raioM = 500) {
               (SELECT EXISTS (SELECT 1 FROM osm_road_loads l WHERE ST_Intersects(l.bbox, ${POINT_SQL}))) AS coberto,
               (SELECT jsonb_build_object('simbolo', ip.simbolo, 'legenda', ip.legenda, 'ordem', ip.ordem, 'subordem', ip.subordem,
                                          'grandeGrupo', ip.grande_grupo, 'textura', ip.textura, 'relevo', ip.relevo, 'versao', ip.versao)
-                 FROM ibge_pedologia ip WHERE ST_Intersects(ip.geom, ${POINT_SQL}) LIMIT 1) AS ibge,
+                 FROM ibge_pedologia ip WHERE ${pointInPolygonSql('ip.geom', '$2', '$1')} LIMIT 1) AS ibge,
               (SELECT jsonb_build_object('k', ee.k_solos, 'classe', ee.classe_erod, 'legenda', ee.legenda)
-                 FROM embrapa_erodibilidade ee WHERE ST_Intersects(ee.geom, ${POINT_SQL}) LIMIT 1) AS embrapa,
+                 FROM embrapa_erodibilidade ee WHERE ${pointInPolygonSql('ee.geom', '$2', '$1')} LIMIT 1) AS embrapa,
               (SELECT jsonb_build_object('distancia_m', ST_Distance(d.geom, ${POINT_SQL}), 'strahler', d.strahler,
                                          'area_montante_km2', d.area_montante_km2, 'nome', d.nome)
                  FROM ana_drenagem d ORDER BY d.geom <-> ${POINT_SQL} LIMIT 1) AS drenagem,

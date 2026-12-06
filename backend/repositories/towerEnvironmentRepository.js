@@ -1,4 +1,5 @@
 const { postgresStore, normalizeText } = require('./common');
+const { pointInPolygonSql } = require('../utils/pointInPolygonSql');
 
 // Atributos do meio fisico por torre (tabela tower_environment, migracao 0033).
 
@@ -132,13 +133,13 @@ async function listForSoilErosion(projectIds) {
             LEFT JOIN LATERAL (
                 SELECT ip.simbolo, ip.legenda, ip.ordem, ip.subordem, ip.grande_grupo, ip.textura, ip.relevo, ip.versao
                 FROM ibge_pedologia ip
-                WHERE ST_Intersects(ip.geom, ST_SetSRID(ST_MakePoint(te.longitude, te.latitude), 4326)::geography)
+                WHERE ${pointInPolygonSql('ip.geom', 'te.longitude', 'te.latitude')}
                 LIMIT 1
             ) p ON true
             LEFT JOIN LATERAL (
                 SELECT ee.k_solos, ee.classe_erod
                 FROM embrapa_erodibilidade ee
-                WHERE ST_Intersects(ee.geom, ST_SetSRID(ST_MakePoint(te.longitude, te.latitude), 4326)::geography)
+                WHERE ${pointInPolygonSql('ee.geom', 'te.longitude', 'te.latitude')}
                 LIMIT 1
             ) e ON true
             WHERE te.project_id = ANY($1::text[])
