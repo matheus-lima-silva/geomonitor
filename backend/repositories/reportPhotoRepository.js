@@ -424,7 +424,7 @@ async function listCloserToOtherProject(workspaceId, { radiusM, factor } = {}) {
     const result = await postgresStore.query(
         `
             WITH photos AS MATERIALIZED (
-                SELECT id, tower_id, project_id, geom, sort_order
+                SELECT id, tower_id, project_id, geom, gps_lat, gps_lon, sort_order
                 FROM report_photos
                 WHERE workspace_id = $1
                   AND deleted_at IS NULL
@@ -464,6 +464,10 @@ async function listCloserToOtherProject(workspaceId, { radiusM, factor } = {}) {
                 FROM jsonb_array_elements(op.payload->'torresCoordenadas') AS e
                 WHERE (e->>'longitude') ~ '^-?[0-9]+(\.[0-9]+)?$'
                   AND (e->>'latitude')  ~ '^-?[0-9]+(\.[0-9]+)?$'
+                  -- Janela de ~1 km em graus antes da distancia geodesica: a torre
+                  -- procurada esta a metros da foto, e a linha tem centenas de torres.
+                  AND ABS((e->>'latitude')::float8  - rp.gps_lat) < 0.01
+                  AND ABS((e->>'longitude')::float8 - rp.gps_lon) < 0.01
                 ORDER BY ST_Distance(
                     rp.geom,
                     ST_SetSRID(ST_MakePoint((e->>'longitude')::float8, (e->>'latitude')::float8), 4326)::geography
