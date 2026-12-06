@@ -64,6 +64,21 @@ function findButtonByText(text) {
   return [...container.querySelectorAll('button')].find((b) => b.textContent.includes(text));
 }
 
+describe('PhotoPreviewModal — aviso de circuito vizinho', () => {
+  it('mostra o aviso quando a foto esta mais perto de torre de outro empreendimento', () => {
+    mount(<PhotoPreviewModal {...baseProps({ circuitHint: 'Foto a 6 m da torre 207 de ADRITU2; a torre mais próxima deste empreendimento está a 41 m.' })} />);
+    const hint = document.querySelector('[data-testid="photo-circuit-hint"]');
+    expect(hint).not.toBeNull();
+    expect(hint.getAttribute('role')).toBe('status');
+    expect(hint.textContent).toContain('torre 207 de ADRITU2');
+  });
+
+  it('sem aviso nao renderiza o bloco', () => {
+    mount(<PhotoPreviewModal {...baseProps()} />);
+    expect(document.querySelector('[data-testid="photo-circuit-hint"]')).toBeNull();
+  });
+});
+
 describe('PhotoPreviewModal — cabecalho e navegacao', () => {
   it('mostra titulo, ID e contador de posicao', () => {
     mount(<PhotoPreviewModal {...baseProps()} />);

@@ -41,10 +41,32 @@ const UPSERT_SQL = `
         updated_at = NOW()
 `;
 
+// Assinatura da geometria (eixo + torres) para saber se o tracado mudou no save.
+const SIGNATURE_SQL = `
+    SELECT md5(
+        COALESCE(ST_AsEWKT(axis::geometry), '') || '|' || COALESCE(ST_AsEWKT(towers::geometry), '')
+    ) AS signature
+    FROM project_geometries
+    WHERE project_id = $1
+`;
+
+async function readSignature(projectId) {
+    const result = await postgresStore.query(SIGNATURE_SQL, [projectId]);
+    return result?.rows?.[0]?.signature || null;
+}
+
+/**
+ * Reconstroi a geometria do projeto. Devolve `{ changed }`: true quando o eixo ou
+ * as torres ficaram diferentes do que estava materializado (o chamador usa isso
+ * para recalcular as distancias das fotos); false em save que nao mexe no tracado.
+ */
 async function upsertFromProject(projectId) {
     const normalizedId = normalizeText(projectId);
-    if (!normalizedId) return;
+    if (!normalizedId) return { changed: false };
+    const before = await readSignature(normalizedId);
     await postgresStore.query(UPSERT_SQL, [normalizedId]);
+    const after = await readSignature(normalizedId);
+    return { changed: before !== after };
 }
 
 async function getByProject(projectId) {

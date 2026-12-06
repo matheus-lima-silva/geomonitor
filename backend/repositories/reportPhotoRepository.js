@@ -4,7 +4,12 @@ const {
     normalizeKey,
     buildMetadata,
 } = require('./common');
-const { computeGeoDistance } = require('../utils/geoDistance');
+const {
+    computeGeoDistance,
+    DEFAULT_FAIXA_BUFFER_M,
+    DEFAULT_TOWER_RADIUS_M,
+    NEIGHBOR_TOWER_FACTOR,
+} = require('../utils/geoDistance');
 const reportDefaultsRepository = require('./reportDefaultsRepository');
 
 // Number(null) e Number('') valem 0: sem esta guarda, foto sem GPS ia para o banco
@@ -338,6 +343,160 @@ async function save(payload, options = {}) {
     return getById(normalizedId);
 }
 
+// Distancias e flags de todas as fotos com GPS do projeto, contra a geometria
+// materializada atual. So entram as linhas cujo valor gravado difere do calculado.
+const RECOMPUTE_DIFF_CTE = `
+    WITH calc AS (
+        SELECT p.id,
+               ST_Distance(p.geom, pg.axis)                       AS axis_m,
+               ST_Distance(p.geom, pg.towers)                     AS tower_m,
+               COALESCE(ST_DWithin(p.geom, pg.axis,   $2), false) AS in_row,
+               COALESCE(ST_DWithin(p.geom, pg.towers, $3), false) AS in_radius
+        FROM report_photos p
+        JOIN project_geometries pg ON pg.project_id = p.project_id
+        WHERE p.project_id = $1
+          AND p.geom IS NOT NULL
+          AND NOT (p.gps_lat = 0 AND p.gps_lon = 0)
+          AND p.manual_override = false
+    ), diff AS (
+        SELECT c.*
+        FROM calc c
+        JOIN report_photos p ON p.id = c.id
+        WHERE p.distance_to_axis_m  IS DISTINCT FROM c.axis_m
+           OR p.distance_to_tower_m IS DISTINCT FROM c.tower_m
+           OR p.inside_right_of_way IS DISTINCT FROM c.in_row
+           OR p.inside_tower_radius IS DISTINCT FROM c.in_radius
+    )
+`;
+
+/**
+ * Recalcula em lote as distancias (eixo e torre) e os flags de faixa/raio das
+ * fotos de um empreendimento. Chamado quando o tracado muda (projectRepository.save)
+ * e pelo script scripts/recomputePhotoDistances.js. Respeita `manual_override` e
+ * pula foto sem GPS. NAO toca `updated_at`: e uma projecao derivada, e a listagem
+ * do workspace desempata a ordem por `updated_at`.
+ *
+ * Devolve `{ updated }` (ou quantas mudariam, com `dryRun`).
+ */
+async function recomputeDistancesByProject(projectId, { faixaBufferM, towerRadiusM, dryRun = false } = {}) {
+    const normalizedId = normalizeKey(projectId);
+    if (!normalizedId) return { updated: 0 };
+    const params = [
+        normalizedId,
+        toFiniteOrNull(faixaBufferM) ?? DEFAULT_FAIXA_BUFFER_M,
+        toFiniteOrNull(towerRadiusM) ?? DEFAULT_TOWER_RADIUS_M,
+    ];
+    if (dryRun) {
+        const result = await postgresStore.query(`${RECOMPUTE_DIFF_CTE} SELECT COUNT(*)::int AS total FROM diff`, params);
+        return { updated: Number(result.rows[0]?.total) || 0 };
+    }
+    const result = await postgresStore.query(
+        `
+            ${RECOMPUTE_DIFF_CTE}
+            UPDATE report_photos rp SET
+                distance_to_axis_m  = d.axis_m,
+                distance_to_tower_m = d.tower_m,
+                inside_right_of_way = d.in_row,
+                inside_tower_radius = d.in_radius,
+                payload = COALESCE(rp.payload, '{}'::jsonb) || jsonb_build_object(
+                    'distanceToAxisM', d.axis_m,
+                    'distanceToTowerM', d.tower_m,
+                    'insideRightOfWay', d.in_row,
+                    'insideTowerRadius', d.in_radius
+                )
+            FROM diff d
+            WHERE rp.id = d.id
+        `,
+        params,
+    );
+    return { updated: Number(result.rowCount) || 0 };
+}
+
+/**
+ * Fotos ativas do workspace que estao dentro do raio de torre de OUTRO
+ * empreendimento e pelo menos `factor` vezes mais perto dela do que das torres do
+ * proprio (circuito paralelo em torres distintas, linha vizinha). Calculado na
+ * leitura contra `project_geometries`, entao acompanha qualquer mudanca de tracado.
+ */
+async function listCloserToOtherProject(workspaceId, { radiusM, factor } = {}) {
+    const normalizedWorkspaceId = normalizeText(workspaceId);
+    if (!normalizedWorkspaceId) return [];
+    const result = await postgresStore.query(
+        `
+            WITH photos AS MATERIALIZED (
+                SELECT id, tower_id, project_id, geom, gps_lat, gps_lon, sort_order
+                FROM report_photos
+                WHERE workspace_id = $1
+                  AND deleted_at IS NULL
+                  AND archived_at IS NULL
+                  AND geom IS NOT NULL
+            ), extent AS (
+                SELECT ST_Collect(geom::geometry)::geography AS g FROM photos
+            ), candidates AS MATERIALIZED (
+                -- Empreendimentos com alguma torre perto de alguma foto, resolvidos
+                -- uma vez: evita abrir a geometria de todas as linhas para cada foto.
+                SELECT pg.project_id, pg.towers
+                FROM project_geometries pg
+                CROSS JOIN extent
+                WHERE pg.towers IS NOT NULL
+                  AND extent.g IS NOT NULL
+                  AND ST_DWithin(pg.towers, extent.g, $2)
+            )
+            SELECT rp.id, rp.tower_id, rp.project_id,
+                   ST_Distance(rp.geom, own.towers) AS own_distance_m,
+                   n.project_id                     AS other_project_id,
+                   n.dist                           AS other_distance_m,
+                   op.payload->>'nome'              AS other_project_name,
+                   t.numero                         AS other_tower_number
+            FROM photos rp
+            LEFT JOIN project_geometries own ON own.project_id = rp.project_id
+            CROSS JOIN LATERAL (
+                SELECT c.project_id, ST_Distance(rp.geom, c.towers) AS dist
+                FROM candidates c
+                WHERE c.project_id <> rp.project_id
+                  AND ST_DWithin(rp.geom, c.towers, $2)
+                ORDER BY dist ASC, c.project_id ASC
+                LIMIT 1
+            ) n
+            JOIN projects op ON op.id = n.project_id
+            LEFT JOIN LATERAL (
+                SELECT e->>'numero' AS numero
+                FROM jsonb_array_elements(op.payload->'torresCoordenadas') AS e
+                WHERE (e->>'longitude') ~ '^-?[0-9]+(\.[0-9]+)?$'
+                  AND (e->>'latitude')  ~ '^-?[0-9]+(\.[0-9]+)?$'
+                  -- Janela de ~1 km em graus antes da distancia geodesica: a torre
+                  -- procurada esta a metros da foto, e a linha tem centenas de torres.
+                  AND ABS((e->>'latitude')::float8  - rp.gps_lat) < 0.01
+                  AND ABS((e->>'longitude')::float8 - rp.gps_lon) < 0.01
+                ORDER BY ST_Distance(
+                    rp.geom,
+                    ST_SetSRID(ST_MakePoint((e->>'longitude')::float8, (e->>'latitude')::float8), 4326)::geography
+                ) ASC
+                LIMIT 1
+            ) t ON true
+            WHERE own.towers IS NULL OR n.dist * $3 <= ST_Distance(rp.geom, own.towers)
+            ORDER BY rp.sort_order ASC, rp.id ASC
+        `,
+        [
+            normalizedWorkspaceId,
+            toFiniteOrNull(radiusM) ?? DEFAULT_TOWER_RADIUS_M,
+            toFiniteOrNull(factor) ?? NEIGHBOR_TOWER_FACTOR,
+        ],
+    );
+    return result.rows.map((row) => ({
+        photoId: row.id,
+        towerId: row.tower_id || '',
+        projectId: row.project_id,
+        ownDistanceM: row.own_distance_m === null ? null : Number(row.own_distance_m),
+        other: {
+            projectId: row.other_project_id,
+            nome: row.other_project_name || '',
+            towerNumber: row.other_tower_number || '',
+            distanceM: Number(row.other_distance_m),
+        },
+    }));
+}
+
 async function countByProject(projectId) {
     const normalizedProjectId = normalizeKey(projectId);
     const result = await postgresStore.query(
@@ -634,4 +793,6 @@ module.exports = {
     removeAllByWorkspace,
     countByProject,
     batchUpdateSortOrder,
+    recomputeDistancesByProject,
+    listCloserToOtherProject,
 };

@@ -11,12 +11,17 @@ const mockBase = {
 };
 jest.mock('../repositories/createDocumentTableRepository', () => jest.fn(() => mockBase));
 
-const mockUpsert = jest.fn(async () => {});
+const mockUpsert = jest.fn(async () => ({ changed: false }));
 jest.mock('../repositories/projectGeometryRepository', () => ({
     upsertFromProject: mockUpsert,
     getByProject: jest.fn(),
     remove: jest.fn(),
 }));
+
+const mockRecompute = jest.fn(async () => ({ updated: 0 }));
+jest.mock('../repositories/reportPhotoRepository', () => ({ recomputeDistancesByProject: mockRecompute }));
+const mockGetDefaults = jest.fn(async () => ({ faixaBufferMetersSide: 150, baseTowerRadiusMeters: 25 }));
+jest.mock('../repositories/reportDefaultsRepository', () => ({ getByProjectId: mockGetDefaults }));
 
 const projectRepository = require('../repositories/projectRepository');
 
@@ -26,7 +31,10 @@ describe('projectRepository.save', () => {
     beforeEach(() => {
         mockBaseSave.mockClear();
         mockUpsert.mockClear();
-        mockUpsert.mockResolvedValue(undefined);
+        mockUpsert.mockResolvedValue({ changed: false });
+        mockRecompute.mockClear();
+        mockRecompute.mockResolvedValue({ updated: 0 });
+        mockGetDefaults.mockClear();
         // Silencia o console.error esperado do caminho de falha da reconstrucao de geometria.
         consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
     });
@@ -50,6 +58,38 @@ describe('projectRepository.save', () => {
         expect(saved.id).toBe('P2');
         expect(mockUpsert).toHaveBeenCalledWith('P2');
         expect(consoleErrorSpy).toHaveBeenCalled(); // a falha da geometria foi logada
+    });
+
+    test('save sem mudanca de tracado nao recalcula as fotos', async () => {
+        await projectRepository.save({ id: 'P1', nome: 'so o nome' }, { merge: true });
+        expect(mockRecompute).not.toHaveBeenCalled();
+    });
+
+    test('tracado mudou: recalcula as distancias das fotos com faixa e raio do projeto', async () => {
+        mockUpsert.mockResolvedValueOnce({ changed: true });
+        const logSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
+        mockRecompute.mockResolvedValueOnce({ updated: 12 });
+        const saved = await projectRepository.save({ id: 'P1' }, { merge: true });
+
+        expect(saved.id).toBe('P1');
+        expect(mockGetDefaults).toHaveBeenCalledWith('P1');
+        expect(mockRecompute).toHaveBeenCalledWith('P1', { faixaBufferM: 150, towerRadiusM: 25 });
+        expect(logSpy.mock.calls[0][0]).toContain('12 foto(s)');
+        logSpy.mockRestore();
+    });
+
+    test('falha no recalculo das fotos NAO quebra o save', async () => {
+        mockUpsert.mockResolvedValueOnce({ changed: true });
+        mockRecompute.mockRejectedValueOnce(new Error('timeout'));
+        const saved = await projectRepository.save({ id: 'P3' }, {});
+        expect(saved.id).toBe('P3');
+        expect(consoleErrorSpy).toHaveBeenCalled();
+    });
+
+    test('falha na geometria nao dispara recalculo', async () => {
+        mockUpsert.mockRejectedValueOnce(new Error('postgis down'));
+        await projectRepository.save({ id: 'P4' }, {});
+        expect(mockRecompute).not.toHaveBeenCalled();
     });
 
     test('expoe os metodos do repositorio base', () => {

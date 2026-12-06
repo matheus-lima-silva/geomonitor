@@ -29,6 +29,7 @@ vi.mock('../../../../services/reportWorkspaceService', () => ({
   createReportWorkspace: vi.fn().mockResolvedValue({ data: { id: 'RW-2' } }),
   importReportWorkspace: vi.fn().mockResolvedValue({ data: { id: 'RW-1' } }),
   listReportWorkspacePhotos: vi.fn().mockResolvedValue(mockData.workspacePhotos),
+  checkWorkspacePhotoCircuits: vi.fn().mockResolvedValue({ total: 0, regra: null, projects: [], photos: [] }),
   listTrashedWorkspacePhotos: vi.fn().mockResolvedValue([]),
   trashWorkspacePhoto: vi.fn().mockResolvedValue({ status: 'success' }),
   restoreWorkspacePhoto: vi.fn().mockResolvedValue({ status: 'success' }),

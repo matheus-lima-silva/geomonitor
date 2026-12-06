@@ -5,6 +5,11 @@ const postgresStore = require('../data/postgresStore');
 
 const DEFAULT_FAIXA_BUFFER_M = 200;
 const DEFAULT_TOWER_RADIUS_M = 30;
+// Aviso de circuito vizinho: a foto esta dentro do raio de torre de OUTRO
+// empreendimento e pelo menos NEIGHBOR_TOWER_FACTOR vezes mais perto dela do que
+// da torre mais proxima do proprio. O fator evita avisar foto tirada no meio de
+// dois circuitos paralelos, onde a distancia nao decide nada.
+const NEIGHBOR_TOWER_FACTOR = 2;
 
 function toFiniteNumber(value) {
     if (value === null || value === undefined || value === '') return null;
@@ -81,4 +86,5 @@ module.exports = {
     resolveEffectiveStructureDistance,
     DEFAULT_FAIXA_BUFFER_M,
     DEFAULT_TOWER_RADIUS_M,
+    NEIGHBOR_TOWER_FACTOR,
 };

@@ -11,6 +11,7 @@ vi.mock('../../utils/serviceFactory', () => ({
 }));
 
 import {
+  checkWorkspacePhotoCircuits,
   cropWorkspacePhotoFooter,
   cropWorkspacePhotoFooterBatch,
   listArchivedProjectPhotos,
@@ -114,5 +115,32 @@ describe('reportWorkspaceService — HATEOAS', () => {
     const items = await listArchivedProjectPhotos('P 1');
     expect(global.fetch.mock.calls[1][0]).toBe('https://geo.lima.rio.br/api/projects/P%201/archived-photos');
     expect(items).toEqual([]);
+  });
+});
+
+describe('reportWorkspaceService — aviso de circuito vizinho', () => {
+  afterEach(() => {
+    delete global.fetch;
+    vi.clearAllMocks();
+  });
+
+  it('segue o link circuitCheck do workspace e devolve a verificacao', async () => {
+    const data = { regra: { raioTorreM: 30, fator: 2 }, total: 1, projects: [{ projectId: 'ADRITU2', fotos: 1 }], photos: [{ photoId: 'F1' }] };
+    global.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ status: 'success', data }) }));
+    const check = await checkWorkspacePhotoCircuits({
+      id: 'RW-1',
+      _links: { circuitCheck: { href: 'http://interno:8080/api/report-workspaces/RW-1/photos/circuit-check', method: 'GET' } },
+    });
+    const [url, init] = global.fetch.mock.calls[0];
+    expect(url).toBe('https://geo.lima.rio.br/api/report-workspaces/RW-1/photos/circuit-check');
+    expect(init.method).toBe('GET');
+    expect(check).toEqual(data);
+  });
+
+  it('so com o id cai na URL montada; resposta vazia vira verificacao vazia', async () => {
+    global.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ status: 'success' }) }));
+    const check = await checkWorkspacePhotoCircuits('RW 1');
+    expect(global.fetch.mock.calls[0][0]).toBe('https://geo.lima.rio.br/api/report-workspaces/RW%201/photos/circuit-check');
+    expect(check).toEqual({ regra: null, total: 0, projects: [], photos: [] });
   });
 });

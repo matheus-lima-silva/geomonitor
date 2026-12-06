@@ -2,7 +2,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ReportsView from '../ReportsView';
-import { importReportWorkspace, saveReportWorkspacePhoto, updateReportWorkspace } from '../../../../services/reportWorkspaceService';
+import { checkWorkspacePhotoCircuits, importReportWorkspace, saveReportWorkspacePhoto, updateReportWorkspace } from '../../../../services/reportWorkspaceService';
 import { saveInspection } from '../../../../services/inspectionService';
 import { buildFileKey } from '../../../../utils/photoCampaign/photoCampaignAnalysis';
 
@@ -38,6 +38,7 @@ vi.mock('../../../../services/reportWorkspaceService', () => ({
   createReportWorkspace: vi.fn().mockResolvedValue({ data: { id: 'RW-9' } }),
   importReportWorkspace: vi.fn().mockResolvedValue({ data: { id: 'RW-1' } }),
   listReportWorkspacePhotos: vi.fn().mockResolvedValue([]),
+  checkWorkspacePhotoCircuits: vi.fn().mockResolvedValue({ total: 0, regra: null, projects: [], photos: [] }),
   listTrashedWorkspacePhotos: vi.fn().mockResolvedValue([]),
   trashWorkspacePhoto: vi.fn(),
   restoreWorkspacePhoto: vi.fn(),
@@ -192,6 +193,40 @@ describe('ReportsView — captacao unica de fotos', () => {
     expect(summary.summaryJson).toMatchObject({ filesReceived: 1, excludedCount: 1, towerSourceCounts: { exif_label: 1 } });
     expect(saveInspection).not.toHaveBeenCalled();
     expect(showToast).toHaveBeenCalledWith(expect.stringContaining('1 foto(s) desmarcadas'), 'info');
+  });
+
+  it('depois do import avisa quando ha fotos mais perto de torre de outro empreendimento', async () => {
+    await openIntake();
+    // Na abertura do workspace a verificacao veio vazia: sem aviso na tela.
+    expect(checkWorkspacePhotoCircuits).toHaveBeenCalled();
+    expect(container.querySelector('[data-testid="circuit-check-notice"]')).toBeNull();
+    checkWorkspacePhotoCircuits.mockResolvedValue({
+      regra: { raioTorreM: 30, fator: 2 },
+      total: 1,
+      projects: [{ projectId: 'BMDOPR2', nome: 'Bom Despacho - Ouro Preto 2', fotos: 1, torres: ['5'] }],
+      photos: [{ photoId: 'RPH-1', towerId: '5', ownDistanceM: 40, other: { projectId: 'BMDOPR2', nome: '', towerNumber: '5', distanceM: 6 } }],
+    });
+
+    await click('Enviar 1 foto para o workspace');
+    await flush(10);
+
+    expect(showToast).toHaveBeenCalledWith(
+      '1 foto está mais perto de uma torre de BMDOPR2 do que das torres deste empreendimento. Confira o circuito.',
+      'info',
+    );
+    const notice = container.querySelector('[data-testid="circuit-check-notice"]');
+    expect(notice).not.toBeNull();
+    expect(notice.textContent).toContain('1 foto perto da torre 5 de BMDOPR2 (Bom Despacho - Ouro Preto 2)');
+  });
+
+  it('falha na verificacao de circuito nao atrapalha o import', async () => {
+    await openIntake();
+    checkWorkspacePhotoCircuits.mockRejectedValue(new Error('fora do ar'));
+    await click('Enviar 1 foto para o workspace');
+    await flush(10);
+    expect(importReportWorkspace).toHaveBeenCalledTimes(1);
+    expect(showToast).not.toHaveBeenCalledWith(expect.stringContaining('Confira o circuito'), 'info');
+    expect(showToast).not.toHaveBeenCalledWith(expect.stringContaining('fora do ar'), 'error');
   });
 
   it('com o diario marcado em "criar vistoria nova", cria a vistoria, preenche o diario e vincula o workspace', async () => {

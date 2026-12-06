@@ -84,6 +84,21 @@ export async function listReportWorkspacePhotos(workspace) {
   return listData(await requestLink(workspace, 'photos', workspaceHref(workspace, '/photos'), 'GET'));
 }
 
+/**
+ * Fotos do workspace mais perto de torre de outro empreendimento (circuito
+ * paralelo em torres distintas, linha vizinha) do que das torres do proprio.
+ */
+export async function checkWorkspacePhotoCircuits(workspace) {
+  const result = await requestLink(workspace, 'circuitCheck', workspaceHref(workspace, '/photos/circuit-check'), 'GET');
+  const data = result?.data || {};
+  return {
+    regra: data.regra || null,
+    total: Number(data.total) || 0,
+    projects: Array.isArray(data.projects) ? data.projects : [],
+    photos: Array.isArray(data.photos) ? data.photos : [],
+  };
+}
+
 export async function saveReportWorkspacePhoto(workspace, photo, payload, meta = {}) {
   return requestLink(photo, 'update', photoHref(workspace, photo), 'PUT', {
     data: { ...payload, id: resourceId(photo) },
