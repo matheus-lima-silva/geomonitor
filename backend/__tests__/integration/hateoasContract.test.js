@@ -2,7 +2,8 @@
 // aponta para uma rota que existe, com o metodo certo (tabela montada dos
 // routers reais). Cobre os recursos que anunciam sub-recursos (empreendimento,
 // licenca), as transicoes de estado das fotos de workspace e as respostas que
-// antes saiam sem links (jobs, auth, midia, signatarios, regras).
+// antes saiam sem links (jobs, auth, midia, signatarios, regras) e as rotas de
+// meio fisico, risco e chuva por torre.
 
 jest.mock('../../utils/authMiddleware', () => {
     const pass = (req, res, next) => {
@@ -93,9 +94,31 @@ jest.mock('../../repositories', () => {
         adminSqlSnippetsRepository: { list: jest.fn(async () => [{ id: 'SN1', name: 'Torres', sql: 'select 1' }]) },
         adminSqlAuditRepository: { list: jest.fn(async () => ({ items: [{ id: 'AU1', sql: 'select 1' }], total: 1 })) },
         towerAccessRepository: { listByProject: noopList },
-        towerEnvironmentRepository: { listByProject: noopList },
+        towerEnvironmentRepository: { listByProject: jest.fn(async () => [{ towerNumber: '12', elevacaoM: 650 }]) },
+        towerRiskRepository: {
+            listByProject: jest.fn(async () => [{ towerNumber: '12', probabilidade: 0.36, classe: 'muito_alta' }]),
+            getActiveModel: jest.fn(async () => ({ version: 'v1', escolhido: 'rusle', trainedAt: '2026-12-04T00:00:00.000Z', metrics: {} })),
+            overview: jest.fn(async () => ({
+                projects: [{ projectId: 'P1', nome: 'Linha 1', comRisco: 1, altas: 1 }],
+                top: [{ projectId: 'P1', nome: 'Linha 1', towerNumber: '12', probabilidade: 0.36, classe: 'muito_alta' }],
+                points: [['P1', '12', -22.6, -45.1, 0.36, 'muito_alta']],
+            })),
+        },
+        rainRepository: {
+            getStatus: jest.fn(async () => ({ cells: 1, oldest: '2026-12-04T00:00:00.000Z', newest: null })),
+            listCells: jest.fn(async () => []),
+            listTowersWithCell: jest.fn(async () => ({
+                towers: [{ projectId: 'P1', towerNumber: '12', probabilidade: 0.36, classe: 'muito_alta', cellId: '-91:-181' }],
+                names: new Map([['P1', 'Linha 1']]),
+            })),
+        },
     };
 });
+
+// A chuva e atualizada de forma preguicosa pelo Open-Meteo: aqui so interessa o contrato.
+jest.mock('../../utils/rainRefresh', () => ({
+    ensureFreshRain: jest.fn(async () => ({ atualizando: false, erro: null })),
+}));
 
 jest.mock('../../repositories/userSignatoryRepository', () => ({
     listByUser: jest.fn(async () => [{ id: 'S1', nome: 'Fulano', user_id: 'U1' }]),
@@ -133,6 +156,8 @@ describe('tabela de rotas', () => {
     it('monta as rotas reais com o caminho de montagem', () => {
         expect(table.length).toBeGreaterThan(150);
         expect(table.some((r) => r.method === 'GET' && r.path === '/api/projects/:id/tower-environment')).toBe(true);
+        expect(table.some((r) => r.method === 'GET' && r.path === '/api/projects/:id/tower-risk')).toBe(true);
+        expect(table.some((r) => r.method === 'GET' && r.path === '/api/tower-risk/rain-alerts')).toBe(true);
         expect(table.some((r) => r.method === 'GET' && r.path === '/api/licenses/:licenseId/conditions')).toBe(true);
         expect(findBrokenLinks({ _links: { x: { href: 'http://h/api/nao-existe', method: 'GET' } } }, table)).toHaveLength(1);
         expect(findBrokenLinks({ _links: { x: { href: 'http://h/api/projects/P1', method: 'PATCH' } } }, table)).toHaveLength(1);
@@ -150,11 +175,42 @@ describe('contrato HATEOAS', () => {
         const item = await call('get', '/api/projects/P1');
         expectLinksResolve(item);
         const links = item.body.data._links;
-        ['reportDefaults', 'photos', 'archivedPhotos', 'dossiers', 'accesses', 'towerEnvironment', 'exportPhotos', 'previewAccesses']
+        ['reportDefaults', 'photos', 'archivedPhotos', 'dossiers', 'accesses', 'towerEnvironment', 'towerRisk', 'rainAlerts', 'exportPhotos', 'previewAccesses']
             .forEach((rel) => expect(links).toHaveProperty(rel));
+        expect(links.rainAlerts.href).toMatch(/\/tower-risk\/rain-alerts\?projectId=P1$/);
         const list = await call('get', '/api/projects');
         expectLinksResolve(list);
         expect(list.body.data[0]._links.towerEnvironment.href).toContain('/projects/P1/tower-environment');
+    });
+
+    it('meio fisico, risco e chuva por torre respondem com links validos', async () => {
+        const environment = await call('get', '/api/projects/P1/tower-environment');
+        expectLinksResolve(environment);
+        expect(environment.body._links).toMatchObject({
+            self: { method: 'GET' }, project: { method: 'GET' }, risk: { method: 'GET' },
+        });
+        expect(environment.body._links.risk.href).toMatch(/\/projects\/P1\/tower-risk$/);
+
+        const risk = await call('get', '/api/projects/P1/tower-risk');
+        expectLinksResolve(risk);
+        expect(risk.body._links.environment.href).toMatch(/\/projects\/P1\/tower-environment$/);
+        expect(risk.body._links.rainAlerts.href).toMatch(/\/tower-risk\/rain-alerts\?projectId=P1$/);
+
+        const overview = await call('get', '/api/tower-risk/overview');
+        expectLinksResolve(overview);
+        expect(overview.body._links.rainAlerts.href).toMatch(/\/tower-risk\/rain-alerts$/);
+        [overview.body.data.projects[0], overview.body.data.top[0]].forEach((item) => {
+            ['project', 'towerRisk', 'towerEnvironment', 'rainAlerts'].forEach((rel) => expect(item._links).toHaveProperty(rel));
+        });
+
+        const rain = await call('get', '/api/tower-risk/rain-alerts');
+        expectLinksResolve(rain);
+        expect(rain.body._links.overview.href).toMatch(/\/tower-risk\/overview$/);
+
+        const rainLine = await call('get', '/api/tower-risk/rain-alerts?projectId=p1');
+        expectLinksResolve(rainLine);
+        expect(rainLine.body._links.self.href).toMatch(/\/tower-risk\/rain-alerts\?projectId=P1$/);
+        expect(rainLine.body.data.projects[0]._links.towerRisk.href).toMatch(/\/projects\/P1\/tower-risk$/);
     });
 
     it('licenca anuncia condicionantes e anexos', async () => {

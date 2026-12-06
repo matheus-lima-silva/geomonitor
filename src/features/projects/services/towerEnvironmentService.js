@@ -13,12 +13,11 @@ export async function listTowerEnvironment(project) {
 /**
  * Risco de erosao por torre (Fase 7): probabilidade do modelo ativo, classe,
  * percentil na linha e motivos, mais o resumo do modelo (escolhido e validacao).
+ * `project` aceita o empreendimento (com `_links.towerRisk`) ou so o id.
  */
-export async function listTowerRisk(projectId) {
-  const result = await fetchWithHateoas({
-    href: `${API_BASE_URL}/projects/${encodeURIComponent(projectId)}/tower-risk`,
-    method: 'GET',
-  });
+export async function listTowerRisk(project) {
+  const fallback = `${API_BASE_URL}/projects/${encodeURIComponent(resourceId(project))}/tower-risk`;
+  const result = await fetchWithHateoas(resolveLink(project, 'towerRisk', fallback, 'GET', API_BASE_URL));
   return {
     items: Array.isArray(result?.data) ? result.data : [],
     model: result?.model || null,
@@ -56,14 +55,15 @@ export async function listTowerRiskOverview() {
 
 /**
  * Risco dinamico (Fase 8): chuva recente x risco da torre. Sem projeto, os alertas
- * de todas as linhas; com projeto, todas as torres daquela linha (ilustracao).
+ * de todas as linhas (ponto de entrada global); com projeto, todas as torres
+ * daquela linha (ilustracao). `project` aceita o empreendimento (com
+ * `_links.rainAlerts`) ou so o id.
  */
-export async function listRainAlerts(projectId) {
+export async function listRainAlerts(project) {
+  const projectId = resourceId(project);
   const query = projectId ? `?projectId=${encodeURIComponent(projectId)}` : '';
-  const result = await fetchWithHateoas({
-    href: `${API_BASE_URL}/tower-risk/rain-alerts${query}`,
-    method: 'GET',
-  });
+  const fallback = `${API_BASE_URL}/tower-risk/rain-alerts${query}`;
+  const result = await fetchWithHateoas(resolveLink(project, 'rainAlerts', fallback, 'GET', API_BASE_URL));
   const data = result?.data || {};
   return {
     hoje: data.hoje || null,
