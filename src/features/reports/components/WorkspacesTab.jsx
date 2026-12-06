@@ -22,6 +22,8 @@ import {
   triggerUrlDownload,
 } from '../utils/reportUtils';
 import PhotoPreviewModal from './PhotoPreviewModal';
+import CircuitCheckNotice from './CircuitCheckNotice';
+import { formatCircuitHint, indexCircuitCheckByPhoto } from '../utils/circuitCheck';
 import CampaignPhotoIntakeModal from './CampaignPhotoIntakeModal';
 import { toBrDate } from '../../inspections/utils/inspectionWorkflow';
 import TrashExpandedModal from './TrashExpandedModal';
@@ -119,6 +121,7 @@ export default function WorkspacesTab({
   handleExportCaptions,
   handleImportCaptions,
   captionsImportSummary,
+  circuitCheck = null,
   onDismissCaptionsImportSummary,
   handleTrashWorkspace,
   handleRestoreWorkspace,
@@ -303,6 +306,10 @@ export default function WorkspacesTab({
   const activePreviewDistanceMeters = activePreviewPhoto
     ? activePreviewPhoto.distanceToTowerM
     : null;
+  const circuitCheckByPhoto = useMemo(() => indexCircuitCheckByPhoto(circuitCheck), [circuitCheck]);
+  const activePreviewCircuitHint = activePreviewPhoto
+    ? formatCircuitHint(circuitCheckByPhoto.get(activePreviewPhoto.id))
+    : '';
 
   // Pre-carrega o blob da foto ativa e dos vizinhos imediatos para que a navegacao
   // prev/next no modal ampliado nao caia em "preview indisponivel" ao cruzar paginas.
@@ -909,6 +916,8 @@ export default function WorkspacesTab({
                   ) : null}
                 </div>
               </div>
+
+              <CircuitCheckNotice check={circuitCheck} />
 
               {/* Torres */}
               <div className="rounded-xl border border-slate-200 bg-white p-3">
@@ -1767,6 +1776,7 @@ export default function WorkspacesTab({
 
       <PhotoPreviewModal
         photo={activePreviewPhoto}
+        circuitHint={activePreviewCircuitHint}
         previewUrl={photoPreviewUrls[activePreviewPhoto?.id]}
         draft={workspacePhotoDrafts[activePreviewPhoto?.id] || buildWorkspacePhotoDraft(activePreviewPhoto || {})}
         busy={busy}

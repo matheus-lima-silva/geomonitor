@@ -68,6 +68,10 @@ jest.mock('../../repositories', () => {
             archive: jest.fn(async (id) => setPhoto(id, { deletedAt: null, archivedAt: '2026-12-02T00:00:00.000Z' })),
             unarchiveToTrash: jest.fn(async (id) => setPhoto(id, { archivedAt: null, deletedAt: '2026-12-03T00:00:00.000Z' })),
             archiveAllTrashed: jest.fn(async () => ({ count: 2 })),
+            listCloserToOtherProject: jest.fn(async () => [{
+                photoId: 'F1', towerId: '12', projectId: 'P1', ownDistanceM: 41,
+                other: { projectId: 'P2', nome: 'Linha 2', towerNumber: '12', distanceM: 6 },
+            }]),
         },
         mediaAssetRepository: {
             getById: jest.fn(async (id) => ({ id, filePath: `local/${id}.jpg`, fileName: 'foto.jpg' })),
@@ -270,8 +274,13 @@ describe('contrato HATEOAS', () => {
         const res = await call('get', '/api/report-workspaces/WS-1');
         expectLinksResolve(res);
         const links = res.body.data._links;
-        ['photos', 'trashedPhotos', 'trash', 'emptyTrash', 'import', 'reorderPhotos', 'manualOrderPhotos', 'cropFooterBatch', 'requestKmz', 'members']
+        ['photos', 'trashedPhotos', 'trash', 'emptyTrash', 'import', 'reorderPhotos', 'manualOrderPhotos', 'cropFooterBatch', 'requestKmz', 'members', 'circuitCheck']
             .forEach((rel) => expect(links).toHaveProperty(rel));
+
+        const check = await call('get', '/api/report-workspaces/WS-1/photos/circuit-check');
+        expectLinksResolve(check);
+        expect(check.body.data.photos[0]._links.photo.href).toContain('/report-workspaces/WS-1/photos/F1');
+        expect(check.body.data.projects[0]._links.project.href).toMatch(/\/projects\/P2$/);
         expect(links.trash.href).toMatch(/\/report-workspaces\/WS-1\/trash$/);
         expect(links).not.toHaveProperty('restore');
     });

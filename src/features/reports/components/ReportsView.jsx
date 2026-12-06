@@ -41,6 +41,7 @@ import {
   emptyWorkspacePhotoTrash,
   unarchivePhotoToTrash,
   getWorkspaceKmzRequest,
+  checkWorkspacePhotoCircuits,
   importReportWorkspace,
   listReportWorkspacePhotos,
   listTrashedWorkspacePhotos,
@@ -87,6 +88,7 @@ import {
   triggerBlobDownload,
   triggerUrlDownload,
 } from '../utils/reportUtils';
+import { summarizeCircuitCheck } from '../utils/circuitCheck';
 import { readExifMetaFromFile } from '../../../utils/photoCampaign/exifMeta';
 import {
   buildFileKey,
@@ -148,6 +150,8 @@ export default function ReportsView({ userEmail = '', showToast = () => {}, onOp
   const [workspacePhotos, setWorkspacePhotos] = useState([]);
   const [workspacePhotoDrafts, setWorkspacePhotoDrafts] = useState({});
   const [captionsImportSummary, setCaptionsImportSummary] = useState(null);
+  // Fotos mais perto de torre de outro empreendimento (aviso de circuito vizinho).
+  const [workspaceCircuitCheck, setWorkspaceCircuitCheck] = useState(null);
   const [workspaceKmzRequests, setWorkspaceKmzRequests] = useState({});
   const [workspaceAutosave, setWorkspaceAutosave] = useState({ status: 'idle', savedAt: '', error: '' });
   const [lastPersistedWorkspaceDraftSignature, setLastPersistedWorkspaceDraftSignature] = useState('');
@@ -274,6 +278,18 @@ export default function ReportsView({ userEmail = '', showToast = () => {}, onOp
       .catch(() => { if (!cancelled) setTrashedPhotos([]); });
     return () => { cancelled = true; };
   }, [workspaceImportTargetId, selectedWorkspace, showToast]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Aviso de circuito vizinho: uma leitura por workspace aberto (o import refaz).
+  // E opcional: se a verificacao falhar, a curadoria segue sem o aviso.
+  useEffect(() => {
+    setWorkspaceCircuitCheck(null);
+    if (!workspaceImportTargetId) return undefined;
+    let cancelled = false;
+    checkWorkspacePhotoCircuits(selectedWorkspace || workspaceImportTargetId)
+      .then((check) => { if (!cancelled) setWorkspaceCircuitCheck(check); })
+      .catch(() => { if (!cancelled) setWorkspaceCircuitCheck(null); });
+    return () => { cancelled = true; };
+  }, [workspaceImportTargetId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     setTrashedPhotos([]);
@@ -565,6 +581,19 @@ export default function ReportsView({ userEmail = '', showToast = () => {}, onOp
     setWorkspacePhotos(nextPhotos);
     setWorkspacePhotoDrafts(nextDrafts);
     return nextPhotos;
+  }
+
+  // Refaz a verificacao de circuito vizinho; com `announce`, avisa por toast.
+  async function refreshCircuitCheck(workspace, { announce = false } = {}) {
+    try {
+      const check = await checkWorkspacePhotoCircuits(workspace);
+      setWorkspaceCircuitCheck(check);
+      const summary = announce ? summarizeCircuitCheck(check) : '';
+      if (summary) showToast(summary, 'info');
+      return check;
+    } catch {
+      return null;
+    }
   }
 
   async function refreshTrashedPhotos(workspaceId) {
@@ -1062,6 +1091,7 @@ export default function ReportsView({ userEmail = '', showToast = () => {}, onOp
       }
 
       await refreshWorkspacePhotos(workspace.id);
+      await refreshCircuitCheck(workspace, { announce: true });
       if (workspace.projectId) {
         await refreshProjectPhotos(workspace.projectId);
         if (!selectedProjectId) setSelectedProjectId(workspace.projectId);
@@ -2192,6 +2222,7 @@ export default function ReportsView({ userEmail = '', showToast = () => {}, onOp
             handleExportCaptions={handleExportCaptions}
             handleImportCaptions={handleImportCaptions}
             captionsImportSummary={captionsImportSummary}
+            circuitCheck={workspaceCircuitCheck}
             onDismissCaptionsImportSummary={() => setCaptionsImportSummary(null)}
             handleTrashWorkspace={handleTrashWorkspace}
             handleRestoreWorkspace={handleRestoreWorkspace}

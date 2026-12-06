@@ -7,11 +7,14 @@ describe('projectGeometryRepository', () => {
     beforeEach(() => postgresStore.query.mockReset());
 
     test('upsertFromProject roda o UPSERT parametrizado por projeto', async () => {
-        postgresStore.query.mockResolvedValueOnce({ rows: [] });
+        postgresStore.query.mockResolvedValue({ rows: [] });
         await repo.upsertFromProject('P1');
 
-        expect(postgresStore.query).toHaveBeenCalledTimes(1);
-        const [sql, params] = postgresStore.query.mock.calls[0];
+        // assinatura antes, UPSERT, assinatura depois
+        expect(postgresStore.query).toHaveBeenCalledTimes(3);
+        expect(postgresStore.query.mock.calls[0][0]).toContain('md5(');
+        expect(postgresStore.query.mock.calls[2][0]).toContain('md5(');
+        const [sql, params] = postgresStore.query.mock.calls[1];
         expect(sql).toContain('INSERT INTO project_geometries');
         expect(sql).toContain('ST_MakeLine');
         expect(sql).toContain('ST_Multi(ST_Collect');
@@ -21,8 +24,32 @@ describe('projectGeometryRepository', () => {
     });
 
     test('upsertFromProject ignora id vazio (nao toca o banco)', async () => {
-        await repo.upsertFromProject('');
+        expect(await repo.upsertFromProject('')).toEqual({ changed: false });
         expect(postgresStore.query).not.toHaveBeenCalled();
+    });
+
+    test('upsertFromProject avisa quando o tracado mudou', async () => {
+        postgresStore.query
+            .mockResolvedValueOnce({ rows: [{ signature: 'aaa' }] })
+            .mockResolvedValueOnce({ rows: [] })
+            .mockResolvedValueOnce({ rows: [{ signature: 'bbb' }] });
+        expect(await repo.upsertFromProject('P1')).toEqual({ changed: true });
+    });
+
+    test('upsertFromProject: mesma geometria nao conta como mudanca', async () => {
+        postgresStore.query
+            .mockResolvedValueOnce({ rows: [{ signature: 'aaa' }] })
+            .mockResolvedValueOnce({ rows: [] })
+            .mockResolvedValueOnce({ rows: [{ signature: 'aaa' }] });
+        expect(await repo.upsertFromProject('P1')).toEqual({ changed: false });
+    });
+
+    test('upsertFromProject: primeira geometria do projeto conta como mudanca', async () => {
+        postgresStore.query
+            .mockResolvedValueOnce({ rows: [] })
+            .mockResolvedValueOnce({ rows: [] })
+            .mockResolvedValueOnce({ rows: [{ signature: 'aaa' }] });
+        expect(await repo.upsertFromProject('P1')).toEqual({ changed: true });
     });
 
     test('getByProject mapeia a row (WKT + flags)', async () => {

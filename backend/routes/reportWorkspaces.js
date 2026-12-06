@@ -31,7 +31,9 @@ const {
     workspaceMemberRepository,
     userRepository,
     inspectionRepository,
+    reportDefaultsRepository,
 } = require('../repositories');
+const { DEFAULT_TOWER_RADIUS_M, NEIGHBOR_TOWER_FACTOR } = require('../utils/geoDistance');
 const { processKmzImport } = require('../utils/kmzProcessor');
 const { removeStoredMedia } = require('../utils/mediaStorage');
 const { triggerWorkerRun } = require('../utils/workerTrigger');
@@ -220,6 +222,7 @@ function buildWorkspaceResponse(req, workspace, { currentUserRole } = {}) {
         manualOrderPhotos: { href: `${wsBase}/photos/manual-order`, method: 'POST' },
         cropFooterBatch: { href: `${wsBase}/photos/crop-footer-batch`, method: 'POST' },
         requestKmz: { href: `${wsBase}/kmz`, method: 'POST' },
+        circuitCheck: { href: `${wsBase}/photos/circuit-check`, method: 'GET' },
     };
     delete links.workspace; // ja e o self
     // Lixeira do workspace: trash quando ativo, restore quando ja na lixeira.
@@ -561,6 +564,67 @@ router.get('/:id/photos/trash', verifyToken, requireActiveUser, requireWorkspace
 
 // Leitura de uma foto do workspace (alvo do link `self`). Declarada depois de
 // /photos/trash para que "trash" nao seja lido como photoId.
+// Fotos mais perto de torre de OUTRO empreendimento (circuito paralelo em torres
+// distintas, linha vizinha): aviso para conferir se a foto esta no empreendimento
+// certo. So leitura; a regra fica em reportPhotoRepository.listCloserToOtherProject.
+router.get('/:id/photos/circuit-check', verifyToken, requireActiveUser, requireWorkspaceRead, asyncHandler(async (req, res) => {
+    const workspaceId = normalizeText(req.params.id);
+    const workspace = await reportWorkspaceRepository.getById(workspaceId);
+    if (!workspace) {
+        return res.status(404).json({ status: 'error', message: 'Workspace nao encontrado' });
+    }
+    const projectId = normalizeText(workspace.projectId).toUpperCase();
+    const defaults = projectId ? await reportDefaultsRepository.getByProjectId(projectId) : null;
+    const radiusM = Number.isFinite(Number(defaults?.baseTowerRadiusMeters)) && Number(defaults.baseTowerRadiusMeters) > 0
+        ? Number(defaults.baseTowerRadiusMeters)
+        : DEFAULT_TOWER_RADIUS_M;
+    const photos = await reportPhotoRepository.listCloserToOtherProject(workspaceId, {
+        radiusM,
+        factor: NEIGHBOR_TOWER_FACTOR,
+    });
+
+    const base = resolveApiBaseUrl(req);
+    const wsBase = `${base}/report-workspaces/${encodeURIComponent(workspaceId)}`;
+    const projectHref = (id) => `${base}/projects/${encodeURIComponent(id)}`;
+    const byProject = new Map();
+    photos.forEach((photo) => {
+        const key = photo.other.projectId;
+        const entry = byProject.get(key) || { projectId: key, nome: photo.other.nome, fotos: 0, torres: new Set() };
+        entry.fotos += 1;
+        if (photo.other.towerNumber) entry.torres.add(photo.other.towerNumber);
+        byProject.set(key, entry);
+    });
+
+    return res.status(200).json({
+        status: 'success',
+        data: {
+            regra: { raioTorreM: radiusM, fator: NEIGHBOR_TOWER_FACTOR },
+            total: photos.length,
+            projects: [...byProject.values()]
+                .sort((a, b) => b.fotos - a.fotos || a.projectId.localeCompare(b.projectId))
+                .map((entry) => ({
+                    projectId: entry.projectId,
+                    nome: entry.nome,
+                    fotos: entry.fotos,
+                    torres: [...entry.torres],
+                    _links: { project: { href: projectHref(entry.projectId), method: 'GET' } },
+                })),
+            photos: photos.map((photo) => ({
+                ...photo,
+                _links: {
+                    photo: { href: `${wsBase}/photos/${encodeURIComponent(photo.photoId)}`, method: 'GET' },
+                    otherProject: { href: projectHref(photo.other.projectId), method: 'GET' },
+                },
+            })),
+        },
+        _links: {
+            self: { href: `${wsBase}/photos/circuit-check`, method: 'GET' },
+            workspace: { href: wsBase, method: 'GET' },
+            photos: { href: `${wsBase}/photos`, method: 'GET' },
+        },
+    });
+}));
+
 router.get('/:id/photos/:photoId', verifyToken, requireActiveUser, requireWorkspaceRead, asyncHandler(async (req, res) => {
     const workspaceId = normalizeText(req.params.id);
     const photo = await reportPhotoRepository.getById(normalizeText(req.params.photoId));

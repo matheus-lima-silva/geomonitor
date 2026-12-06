@@ -88,6 +88,7 @@ export default function PhotoPreviewModal({
   towerLabel = '',
   distanceMeters = null,
   projectId = '',
+  circuitHint = '',
 }) {
   const [confirmTrash, setConfirmTrash] = useState(false);
   const [erosionHandoffOpen, setErosionHandoffOpen] = useState(false);
@@ -542,6 +543,17 @@ export default function PhotoPreviewModal({
                 />
               </div>
             )}
+
+            {circuitHint ? (
+              <p
+                className="m-0 flex items-start gap-1.5 rounded-lg border border-warning-border bg-warning-light px-2.5 py-2 text-xs text-slate-700"
+                role="status"
+                data-testid="photo-circuit-hint"
+              >
+                <AppIcon name="alert" className="mt-0.5 w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{circuitHint}</span>
+              </p>
+            ) : null}
 
             {/* Acao criar erosao */}
             {onCreateErosion && (
